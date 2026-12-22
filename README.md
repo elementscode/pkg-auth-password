@@ -83,6 +83,9 @@ Each form shows a message under the field it belongs to. `signInPage` and
 
 ## index.ts
 
+The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
+worker and tests. The routes go in `index.ts`.
+
 ```ts
 import * as password from "@elements/password";
 import { router as passwordRouter } from "@elements/password/router";

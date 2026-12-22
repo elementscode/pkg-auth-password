@@ -2,7 +2,7 @@
 // payroll entry in elements/notes/2026-12-22-package-system-issues.md), so
 // crypto is imported by its plain name. Every function here has the @server
 // build tag. Change this back to "#crypto" when the redirect resolves.
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "#crypto";
 
 /*
  * scrypt parameters for a new password. They are written into each hash, so

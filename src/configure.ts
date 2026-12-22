@@ -67,8 +67,8 @@ let options: Required<PasswordOptions> = DEFAULTS;
 let hooks: PasswordHooks = {};
 
 /**
- * Sets the package's options and hooks. Call it in the app's index.ts before
- * `app.start(config)`.
+ * Sets the package's options and hooks. Call it in the app's setup/packages.ts, which the web
+ * server, the job worker and tests all run.
  *
  * @server
  */
