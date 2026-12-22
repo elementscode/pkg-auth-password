@@ -58,7 +58,7 @@ All have the `@server` build tag. Import them from `@elements/password`.
 | `canSignUp(): boolean` | True when `signUp` takes a new account. |
 | `requestReset(email): void` | Emails a reset link when the email is an active user. Returns nothing and throws nothing either way. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
-| `resetPassword(token, password): User` | Sets the new password. A token works once. Clears the lock and ends the user's sessions. Signs nobody in. |
+| `resetPassword(token, password): User` | Sets the new password. A token works once. Clears the lock and ends every session of the user. Signs nobody in. The reset form then continues as a sign in does: it signs the person in on that device, or sends them to the second step when `afterPassword` returns a URL. |
 | `submitSignIn(form): string` | What the sign-in form does. Returns the URL the browser goes to next. |
 | `submitSignUp(form): string` | What the sign-up form does. Returns the URL the browser goes to next. |
 | `submitForgot(form): void` | What the forgot form does. |

@@ -1,6 +1,6 @@
 import { redirect } from "@elements/app";
 import { ForgotForm, ResetForm, SignInForm, SignUpForm } from "./models";
-import { resetPassword, submitForgot, submitSignIn, submitSignUp } from "./services";
+import { submitForgot, submitReset, submitSignIn, submitSignUp } from "./services";
 
 /*
  * These are the functions the package's forms call. They are public: a
@@ -38,11 +38,12 @@ export function sendReset(form: ForgotForm): void {
 }
 
 /**
- * Sets the new password from the reset form. The person then signs in with
- * it, so every step of sign in still applies.
+ * Sets the new password from the reset form, signs every other device out,
+ * and continues as a sign in does: the person is signed in on this device,
+ * or sent to the second step when the app has one for them.
  *
  * @rpc
  */
 export function chooseNewPassword(form: ResetForm): void {
-  resetPassword(form.token, form.password);
+  redirect(submitReset(form));
 }

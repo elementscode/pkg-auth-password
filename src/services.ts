@@ -2,7 +2,7 @@ import { ForbiddenError, NotFoundError, ValidationError, db, email, session, val
 import { User, createUser, findUser, findUserByEmail, isEmail, listUsers, normalizeEmail, signIn } from "@elements/identity";
 import { afterPassword, passwordOptions, reportSignUp } from "./configure";
 import { hashPassword, hashToken, newToken, verifyHash } from "./hash";
-import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_PASSWORD_LENGTH, ForgotForm, SignInForm, SignUpForm } from "./models";
+import { ResetForm, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_PASSWORD_LENGTH, ForgotForm, SignInForm, SignUpForm } from "./models";
 import ResetEmail from "./templates/reset-email";
 
 /* An email address is at most 254 characters. Longer text is never counted. */
@@ -267,6 +267,20 @@ export function submitSignIn(form: SignInForm): string {
  */
 export function submitSignUp(form: SignUpForm): string {
   return finishSignIn(signUp(form));
+}
+
+/**
+ * What the reset form does: sets the new password with resetPassword, which
+ * ends every session of the user, then continues as a sign in does and
+ * returns the URL the browser goes to next. A user with a second step, such
+ * as a two-factor code, is sent to it and is not signed in here: a reset
+ * link proves the person reads the email, not that they hold the second
+ * factor.
+ *
+ * @server
+ */
+export function submitReset(form: ResetForm): string {
+  return finishSignIn(resetPassword(form.token, form.password));
 }
 
 /**

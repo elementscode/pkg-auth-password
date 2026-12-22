@@ -14,6 +14,7 @@ import {
   resetUrl,
   setPassword,
   signUp,
+  submitReset,
   submitSignIn,
   submitSignUp,
   verifyPassword,
@@ -332,6 +333,36 @@ test("password", () => {
     resetPassword(createReset(user.id), OTHER);
 
     equal(isLocked(user.email), false);
+    equal(verifyPassword(user.email, OTHER)?.id, user.id);
+  });
+
+  test("the reset form signs the person in on this device when afterPassword returns nothing", () => {
+    const user = makeUser("frances");
+    const token = createReset(user.id);
+
+    configure({ afterSignIn: "/home" }, { afterPassword: () => undefined });
+
+    const next = submitReset({ token, password: OTHER });
+
+    configure();
+
+    equal(next, "/home");
+    equal(currentUser()?.id, user.id);
+    equal(verifyPassword(user.email, OTHER)?.id, user.id);
+  });
+
+  test("the reset form signs nobody in when afterPassword returns a URL, so a reset link does not skip the second step", () => {
+    const user = makeUser("jean");
+    const token = createReset(user.id);
+
+    configure({}, { afterPassword: () => "/account/two-factor" });
+
+    const next = submitReset({ token, password: OTHER });
+
+    configure();
+
+    equal(next, "/account/two-factor");
+    equal(session.isLoggedIn(), false);
     equal(verifyPassword(user.email, OTHER)?.id, user.id);
   });
 
