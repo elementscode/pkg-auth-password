@@ -30,34 +30,3 @@ export interface ResetForm {
   token: string;
   password: string;
 }
-
-/** The attributes of SignInView, returned by signInPage. */
-export interface SignInViewData {
-  /** Where the app mounted the router. Links in the view start with it. */
-  path: string;
-
-  /** True when the sign-up page takes a new account. */
-  canSignUp: boolean;
-}
-
-/** The attributes of SignUpView, returned by signUpPage. */
-export interface SignUpViewData {
-  path: string;
-
-  /** False when sign-up is closed and a user already exists. */
-  open: boolean;
-}
-
-/** The attributes of ForgotView, returned by forgotPage. */
-export interface ForgotViewData {
-  path: string;
-}
-
-/** The attributes of ResetView, returned by resetPage. */
-export interface ResetViewData {
-  path: string;
-  token: string;
-
-  /** False when the link was used, has expired, or was never sent. */
-  valid: boolean;
-}

@@ -4,7 +4,7 @@ import type { User } from "@elements/identity";
  * Plain values from the app's config.jsoc, passed as `config.password`.
  */
 export interface PasswordOptions {
-  /** The path the app mounts `router` at. Links in the pages start with it. */
+  /** The path the app routes the pages under. Links in the pages start with it. */
   path?: string;
 
   /**

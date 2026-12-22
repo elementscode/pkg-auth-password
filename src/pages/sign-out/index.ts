@@ -1,6 +1,12 @@
-import { Request, Response } from "@elements/app";
-import { signOutPage } from "../../pages";
+import { Request, Response, redirect } from "@elements/app";
+import { signOut } from "@elements/identity";
+import { passwordOptions } from "../../configure";
 
-export default function route(req: Request, res: Response) {
-  signOutPage(req);
+/**
+ * Signs the current user out and sends the browser to the sign-in page. The
+ * page has no template: the app's route calls `load` and returns nothing.
+ */
+export default function load(req: Request, res: Response): void {
+  signOut();
+  redirect(`${passwordOptions().path}/sign-in`);
 }

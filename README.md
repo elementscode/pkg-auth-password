@@ -31,7 +31,7 @@ configure(opts?: PasswordOptions, hooks?: PasswordHooks): void
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `path` | `string` | `"/account"` | The path the app mounts the router at. |
+| `path` | `string` | `"/account"` | The path the app routes the pages under. Links in the pages start with it. |
 | `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
 | `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
 | `afterSignIn` | `string` | `"/"` | Where the browser goes after sign in. |
@@ -68,40 +68,100 @@ with the attributes `name`, `url` and `minutes`.
 
 ## Pages and templates
 
-Every page is public and calls no `authorize`.
+The package has no `<html>` page and no router. Each page is a folder with a
+`load` function and a template, and the app routes it from a page of its own.
+`load(req, res)` is the default export of `@elements/password/pages/<folder>`, and
+the data type is exported from the same file. The tag is exported from
+`@elements/password/pages/<folder>/template` and takes one attribute, `data`. Each
+data type has a `title` for the app's `<title>`.
 
-| Route | View | Page function |
-|---|---|---|
-| `<path>/sign-in` | `SignInView` from `@elements/password/templates/sign-in-view` | `signInPage(req)` |
-| `<path>/sign-up` | `SignUpView` from `@elements/password/templates/sign-up-view` | `signUpPage(req)` |
-| `<path>/forgot` | `ForgotView` from `@elements/password/templates/forgot-view` | `forgotPage(req)` |
-| `<path>/reset/:token` | `ResetView` from `@elements/password/templates/reset-view` | `resetPage(req)` |
-| `<path>/sign-out` | none | `signOutPage(req)` signs out and redirects to `<path>/sign-in` |
+Every page is public, so no `load` calls `authorize`.
 
-Each form shows a message under the field it belongs to. `signInPage` and
-`signUpPage` redirect a signed-in user to `afterSignIn`.
+| Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
+|---|---|---|---|---|
+| `pages/sign-in` | `<SignIn>` | `SignInData` | `<path>/sign-in` | Redirects a signed-in user to `afterSignIn`. |
+| `pages/sign-up` | `<SignUp>` | `SignUpData` | `<path>/sign-up` | Redirects a signed-in user to `afterSignIn`. |
+| `pages/forgot` | `<Forgot>` | `ForgotData` | `<path>/forgot` | Nothing. |
+| `pages/reset` | `<Reset>` | `ResetData` | `<path>/reset/:token` | Whether the token in `req.params.token` can still be used. |
+| `pages/sign-out` | none | none | `<path>/sign-out` | Signs the user out and redirects to `<path>/sign-in`. |
 
-## index.ts
+Each form shows a message under the field it belongs to.
+
+`SignInData` has `email` and `password`, which fill the form when the page
+opens. `load` returns both as `""`. An app sets them from a development-only
+config value before it renders, so a local sign in is ready to submit.
+
+## The app's files
 
 The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
-worker and tests. The routes go in `index.ts`.
+worker and tests.
 
 ```ts
 import * as password from "@elements/password";
-import { router as passwordRouter } from "@elements/password/router";
 
 password.configure(config.password, {
   afterPassword: (user) => twoFactor.challenge(user),
 });
-
-app.route("/account/users/*", identityRouter);
-app.route("/account/two-factor/*", twoFactorRouter);
-app.route("/account/*", passwordRouter);
 ```
 
-A mounted router answers every address under its mount, so
-`"/account/*"` goes after the narrower mounts. Without
-`@elements/two-factor`, leave `afterPassword` out.
+Without `@elements/two-factor`, leave `afterPassword` out.
+
+Each page with a template is a page of the app, in the app's own layout:
+
+```ts
+// app/pages/account/sign-in/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/password/pages/sign-in";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml
+// app/pages/account/sign-in/template.ehtml
+import type { SignInData } from "@elements/password/pages/sign-in";
+import { SignIn } from "@elements/password/pages/sign-in/template";
+
+<html lang="en" (
+  data: SignInData,
+)>
+  <head>
+    <title>{data.title}</title>
+  </head>
+  <body>
+    <main class="container">
+      <SignIn {data} />
+    </main>
+  </body>
+</html>
+```
+
+The sign-out page has no template. Its route calls `load` and returns
+nothing:
+
+```ts
+// app/pages/account/sign-out/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/password/pages/sign-out";
+
+export default function route(req: Request, res: Response) {
+  load(req, res);
+}
+```
+
+The routes go in `index.ts`:
+
+```ts
+app.route("/account/sign-in", signIn);
+app.route("/account/sign-up", signUp);
+app.route("/account/forgot", forgot);
+app.route("/account/reset/:token", reset);
+app.route("/account/sign-out", signOut);
+```
 
 `config.jsoc`:
 
@@ -131,10 +191,6 @@ import type { PasswordOptions } from "@elements/password";
 
 password.configure(config.password as PasswordOptions, { ... });
 ```
-
-`SignInView` also takes `email` and `password`, which fill the form when the
-page opens. An app passes them from a development-only config value so a
-local sign in is ready to submit, and leaves them out in production.
 
 ## The forms' rpc functions
 

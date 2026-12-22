@@ -1,17 +1,65 @@
-import { SignInView } from "../../templates/sign-in-view";
+import "../../templates/form.css";
+import { Alert } from "@elements/ui/alert";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { PasswordInput } from "@elements/ui/password-input";
+import { SignInForm } from "../../models";
+import { signInWithPassword } from "../../rpc";
+import type { SignInData } from "./index";
+import { FormState, newFormState, showError } from "../../templates/form";
 
-<html lang="en" class="page-password-sign-in" (
-  path: string = "/account",
-  canSignUp: boolean = false,
+/* On success the server's answer carries a redirect, so the form stays busy. */
+function onSubmit(state: FormState<SignInForm>): void {
+  state.busy = true;
+
+  try {
+    signInWithPassword(state.form);
+    state.errors = {};
+    state.message = "";
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+/**
+ * The whole content of the sign-in page: the email and password form, its
+ * messages, and links to the forgot and sign-up pages. `data` is what the
+ * page's `load` returns. `data.email` and `data.password` fill the form when
+ * the page opens. `load` returns them empty, and an app that wants a
+ * development sign in ready to submit sets them before it renders.
+ */
+<SignIn (
+  data: SignInData,
+  private state: FormState<SignInForm> = newFormState({ email: data.email, password: data.password }),
 )>
-  <head>
-    <title>Sign in</title>
-    <meta name="description" content="Sign in with your email and password.">
-    <meta name="robots" content="noindex">
-  </head>
-  <body>
-    <main class="container">
-      <SignInView {path} {canSignUp} />
-    </main>
-  </body>
-</html>
+  <section class="password-view stack is-lg">
+    <h1>Sign in</h1>
+
+    <Alert e:if={state.message} variant="danger" description={state.message} />
+
+    <form class="stack is-md" onsubmit={() => onSubmit(state)}>
+      <Field label="Email" errors={state.errors.email ?? []} required>
+        <Input type="email"
+               name="email"
+               value={state.form.email}
+               autocomplete="email"
+               autocapitalize="none"
+               spellcheck="false" />
+      </Field>
+
+      <Field label="Password" errors={state.errors.password ?? []} required>
+        <PasswordInput name="password"
+                       value={state.form.password}
+                       autocomplete="current-password" />
+      </Field>
+
+      <Button type="submit" variant="primary" block loading={state.busy}>Sign in</Button>
+    </form>
+
+    <p class="password-view-links">
+      <a href={`${data.path}/forgot`}>Forgot your password?</a>
+      <a e:if={data.canSignUp} href={`${data.path}/sign-up`}>Create an account</a>
+    </p>
+  </section>
+</SignIn>

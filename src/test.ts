@@ -1,9 +1,14 @@
-import { ForbiddenError, Request, ValidationError, db, equal, session, test, throws } from "@elements/app";
+import { ForbiddenError, Request, Response, ValidationError, db, equal, session, test, throws } from "@elements/app";
 import { User, createUser, currentUser, findUser, signIn } from "@elements/identity";
 import { PasswordOptions, configure } from "./configure";
 import { hashPassword, hashToken, verifyHash } from "./hash";
 import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from "./models";
-import { resetPage, signInPage, signUpPage } from "./pages";
+import loadReset from "./pages/reset";
+import { Reset } from "./pages/reset/template";
+import loadSignIn from "./pages/sign-in";
+import { SignIn } from "./pages/sign-in/template";
+import loadSignUp from "./pages/sign-up";
+import { SignUp } from "./pages/sign-up/template";
 import {
   canSignUp,
   createReset,
@@ -20,9 +25,6 @@ import {
   verifyPassword,
 } from "./services";
 import ResetEmail from "./templates/reset-email";
-import { ResetView } from "./templates/reset-view";
-import { SignInView } from "./templates/sign-in-view";
-import { SignUpView } from "./templates/sign-up-view";
 
 const GOOD = "correct horse battery";
 const OTHER = "another long password";
@@ -424,33 +426,36 @@ test("password", () => {
     equal(currentUser()?.email, email);
   });
 
-  test("the page functions return the attributes of their views", () => {
+  test("each page's load returns the data of its template", () => {
     const user = makeUser("lynn");
     const token = createReset(user.id);
+    const res = {} as Response;
 
     configure({ path: "/login", signUp: "open" });
 
-    const signInData = signInPage({} as Request);
-    const signUpData = signUpPage({} as Request);
-    const valid = resetPage({ params: { token } } as unknown as Request);
-    const invalid = resetPage({ params: { token: "no such token" } } as unknown as Request);
+    const signInData = loadSignIn({} as Request, res);
+    const signUpData = loadSignUp({} as Request, res);
+    const valid = loadReset({ params: { token } } as unknown as Request, res);
+    const invalid = loadReset({ params: { token: "no such token" } } as unknown as Request, res);
 
     configure();
 
-    equal(signInData, { path: "/login", canSignUp: true });
-    equal(signUpData, { path: "/login", open: true });
-    equal(valid, { path: "/login", token, valid: true });
+    equal(signInData, { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "" });
+    equal(signUpData, { title: "Create an Account", path: "/login", open: true });
+    equal(valid, { title: "Choose a New Password", path: "/login", token, valid: true });
     equal(invalid.valid, false);
   });
 
-  test("the views link under the mount path", () => {
-    const signInHtml = new SignInView({ path: "/login", canSignUp: true }).toHtml();
-    const closed = new SignUpView({ path: "/login", open: false }).toHtml();
-    const expired = new ResetView({ path: "/login", token: "x", valid: false }).toHtml();
+  test("the page templates link under the path option", () => {
+    const signInData = { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "" };
+    const signInHtml = new SignIn({ data: signInData }).toHtml();
+    const noSignUp = new SignIn({ data: { ...signInData, canSignUp: false } }).toHtml();
+    const closed = new SignUp({ data: { title: "Create an Account", path: "/login", open: false } }).toHtml();
+    const expired = new Reset({ data: { title: "Choose a New Password", path: "/login", token: "x", valid: false } }).toHtml();
 
     equal(signInHtml.includes("/login/forgot"), true);
     equal(signInHtml.includes("/login/sign-up"), true);
-    equal(new SignInView({ path: "/login", canSignUp: false }).toHtml().includes("/login/sign-up"), false);
+    equal(noSignUp.includes("/login/sign-up"), false);
     equal(closed.includes("Sign-up is closed"), true);
     equal(closed.includes("<form"), false);
     equal(expired.includes("not valid or has expired"), true);

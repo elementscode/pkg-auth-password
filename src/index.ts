@@ -1,6 +1,5 @@
 export { configure, PasswordHooks, PasswordOptions } from "./configure";
 export * from "./models";
-export { forgotPage, resetPage, signInPage, signOutPage, signUpPage } from "./pages";
 export {
   canSignUp,
   isLocked,

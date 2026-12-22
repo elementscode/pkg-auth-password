@@ -1,17 +1,74 @@
-import { SignUpView } from "../../templates/sign-up-view";
+import "../../templates/form.css";
+import { Alert } from "@elements/ui/alert";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { PasswordInput } from "@elements/ui/password-input";
+import { MIN_PASSWORD_LENGTH, SignUpForm } from "../../models";
+import { signUpWithPassword } from "../../rpc";
+import type { SignUpData } from "./index";
+import { FormState, newFormState, showError } from "../../templates/form";
 
-<html lang="en" class="page-password-sign-up" (
-  path: string = "/account",
-  open: boolean = true,
+/* On success the server's answer carries a redirect, so the form stays busy. */
+function onSubmit(state: FormState<SignUpForm>): void {
+  state.busy = true;
+
+  try {
+    signUpWithPassword(state.form);
+    state.errors = {};
+    state.message = "";
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+/**
+ * The whole content of the sign-up page: the name, email and password form
+ * and its messages. With `data.open` false it says sign-up is closed. `data`
+ * is what the page's `load` returns.
+ */
+<SignUp (
+  data: SignUpData,
+  private state: FormState<SignUpForm> = newFormState({ email: "", name: "", password: "" }),
 )>
-  <head>
-    <title>Create an account</title>
-    <meta name="description" content="Create an account with your email and a password.">
-    <meta name="robots" content="noindex">
-  </head>
-  <body>
-    <main class="container">
-      <SignUpView {path} {open} />
-    </main>
-  </body>
-</html>
+  <section class="password-view stack is-lg">
+    <h1>Create an account</h1>
+
+    <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
+
+    <Alert e:if={state.message} variant="danger" description={state.message} />
+
+    <form e:if={data.open} class="stack is-md" onsubmit={() => onSubmit(state)}>
+      <Field label="Name" errors={state.errors.name ?? []} required>
+        <Input name="name"
+               value={state.form.name}
+               autocomplete="name" />
+      </Field>
+
+      <Field label="Email" errors={state.errors.email ?? []} required>
+        <Input type="email"
+               name="email"
+               value={state.form.email}
+               autocomplete="email"
+               autocapitalize="none"
+               spellcheck="false" />
+      </Field>
+
+      <Field label="Password"
+             description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+             errors={state.errors.password ?? []}
+             required>
+        <PasswordInput name="password"
+                       value={state.form.password}
+                       autocomplete="new-password"
+                       minlength={MIN_PASSWORD_LENGTH} />
+      </Field>
+
+      <Button type="submit" variant="primary" block loading={state.busy}>Create account</Button>
+    </form>
+
+    <p class="password-view-links">
+      <a href={`${data.path}/sign-in`}>Have an account? Sign in</a>
+    </p>
+  </section>
+</SignUp>
