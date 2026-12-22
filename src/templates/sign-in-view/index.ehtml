@@ -23,13 +23,17 @@ function onSubmit(state: FormState<SignInForm>): void {
 
 /**
  * The whole content of the sign-in page: the email and password form, its
- * messages, and links to the forgot and sign-up pages. Its attributes are
- * what `signInPage(req)` returns.
+ * messages, and links to the forgot and sign-up pages. `path` and
+ * `canSignUp` are what `signInPage(req)` returns. `email` and `password`
+ * fill the form when the page opens, for an app that wants a development
+ * sign in ready to submit. Leave them out everywhere else.
  */
 <SignInView (
   path: string = "/account",
   canSignUp: boolean = false,
-  private state: FormState<SignInForm> = newFormState({ email: "", password: "" }),
+  email: string = "",
+  password: string = "",
+  private state: FormState<SignInForm> = newFormState({ email, password }),
 )>
   <section class="password-view stack is-lg">
     <h1>Sign in</h1>

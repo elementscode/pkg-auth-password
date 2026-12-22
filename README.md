@@ -131,3 +131,7 @@ import type { PasswordOptions } from "@elements/password";
 
 password.configure(config.password as PasswordOptions, { ... });
 ```
+
+`SignInView` also takes `email` and `password`, which fill the form when the
+page opens. An app passes them from a development-only config value so a
+local sign in is ready to submit, and leaves them out in production.
