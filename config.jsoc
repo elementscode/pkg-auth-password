@@ -12,19 +12,14 @@
   resolve: {
     imports: {
       "#config": "./config.jsoc",
-      "#crypto": {
-        browser: "./src/empty.browser.ts",
-        default: "crypto",
-      },
     },
     exports: {
       ".": "./src/index.ts",
-      "./models": "./src/models.ts",
-      "./templates/*": "./src/templates/*/index.ehtml",
-      "./router": {
-        browser: "./src/empty.browser.ts",
-        default: "./src/router.ts",
+      "./models": {
+        browser: "./src/models.ts",
+        default: "./src/models.ts",
       },
+      "./templates/*": "./src/templates/*/index.ehtml",
     },
   },
   // Tests render the reset email to the log. Nothing is sent from here.

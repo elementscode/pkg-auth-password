@@ -2,7 +2,7 @@ import { ForbiddenError, NotFoundError, ValidationError, db, email, session, val
 import { User, createUser, findUser, findUserByEmail, isEmail, listUsers, normalizeEmail, signIn } from "@elements/identity";
 import { afterPassword, passwordOptions, reportSignUp } from "./configure";
 import { hashPassword, hashToken, newToken, verifyHash } from "./hash";
-import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_PASSWORD_LENGTH, SignInForm, SignUpForm } from "./models";
+import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_PASSWORD_LENGTH, ForgotForm, SignInForm, SignUpForm } from "./models";
 import ResetEmail from "./templates/reset-email";
 
 /* An email address is at most 254 characters. Longer text is never counted. */
@@ -345,6 +345,22 @@ export function requestReset(address: string): void {
     // The log gets the reason, never the token or the address.
     console.error("@elements/password: the reset email was not sent.", err instanceof Error ? err.message : "");
   }
+}
+
+/**
+ * What the forgot-password form does: refuses text that is not an email
+ * address, then calls requestReset.
+ *
+ * @server
+ */
+export function submitForgot(form: ForgotForm): void {
+  validate(form, (form, errors) => {
+    if (!isEmail(normalizeEmail(form.email))) {
+      errors.add("email", "Enter a valid email address.");
+    }
+  });
+
+  requestReset(form.email);
 }
 
 /**

@@ -1,5 +1,3 @@
-import type { User } from "@elements/identity";
-
 /** A password must have at least this many characters. */
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -63,5 +61,3 @@ export interface ResetViewData {
   /** False when the link was used, has expired, or was never sent. */
   valid: boolean;
 }
-
-export type { User };

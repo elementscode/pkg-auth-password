@@ -1,7 +1,6 @@
-import { redirect, validate } from "@elements/app";
-import { isEmail, normalizeEmail } from "@elements/identity";
+import { redirect } from "@elements/app";
 import { ForgotForm, ResetForm, SignInForm, SignUpForm } from "./models";
-import { requestReset, resetPassword, submitSignIn, submitSignUp } from "./services";
+import { resetPassword, submitForgot, submitSignIn, submitSignUp } from "./services";
 
 /*
  * These are the functions the package's forms call. They are public: a
@@ -35,13 +34,7 @@ export function signUpWithPassword(form: SignUpForm): void {
  * @rpc
  */
 export function sendReset(form: ForgotForm): void {
-  validate(form, (form, errors) => {
-    if (!isEmail(normalizeEmail(form.email))) {
-      errors.add("email", "Enter a valid email address.");
-    }
-  });
-
-  requestReset(form.email);
+  submitForgot(form);
 }
 
 /**

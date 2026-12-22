@@ -9,7 +9,9 @@ export {
   resetPassword,
   setPassword,
   signUp,
+  submitForgot,
   submitSignIn,
   submitSignUp,
   verifyPassword,
 } from "./services";
+export { router } from "./router";
