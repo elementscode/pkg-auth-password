@@ -226,6 +226,12 @@ test("password", () => {
     configure();
   });
 
+  test("configure refuses a signUp option that is not open or closed", () => {
+    throws(() => configure({ signUp: "invite" }));
+
+    configure();
+  });
+
   test("a throw in onSignUp removes the account", () => {
     const email = uniqueEmail("refused");
 

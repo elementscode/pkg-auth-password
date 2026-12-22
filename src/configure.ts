@@ -9,9 +9,11 @@ export interface PasswordOptions {
 
   /**
    * "open": anyone can create an account. "closed": sign-up works only while
-   * no user exists, so the first person creates the owner account.
+   * no user exists, so the first person creates the owner account. The type
+   * is string because a value read from config.jsoc is a string. Any other
+   * value is refused by configure.
    */
-  signUp?: "open" | "closed";
+  signUp?: string;
 
   /** The roles given to the first user who signs up. */
   firstUserRoles?: string[];
@@ -71,7 +73,13 @@ let hooks: PasswordHooks = {};
  * @server
  */
 export function configure(opts?: PasswordOptions, fns?: PasswordHooks): void {
-  options = { ...DEFAULTS, ...opts };
+  const next = { ...DEFAULTS, ...opts };
+
+  if (next.signUp !== "open" && next.signUp !== "closed") {
+    throw new Error(`@elements/password: the signUp option is "open" or "closed", not "${next.signUp}".`);
+  }
+
+  options = next;
   hooks = { ...fns };
 }
 

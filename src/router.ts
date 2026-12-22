@@ -7,8 +7,11 @@ import signUp from "./pages/sign-up";
 
 /**
  * The package's pages. They are public. The app mounts the router at the
- * path it passed to configure:
+ * path it passed to configure. A router that is mounted answers every
+ * address under its mount, so a narrower mount under the same path, such as
+ * the two-factor package's, comes first:
  *
+ *   app.route("/account/two-factor/*", twoFactorRouter);
  *   app.route("/account/*", passwordRouter);
  *
  * @server
