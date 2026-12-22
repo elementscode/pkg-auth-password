@@ -14,4 +14,3 @@ export {
   submitSignUp,
   verifyPassword,
 } from "./services";
-export { router } from "./router";

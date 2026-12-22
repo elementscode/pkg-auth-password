@@ -20,6 +20,7 @@
         default: "./src/models.ts",
       },
       "./templates/*": "./src/templates/*/index.ehtml",
+      "./router": "./src/router.ts",
     },
   },
   // Tests render the reset email to the log. Nothing is sent from here.

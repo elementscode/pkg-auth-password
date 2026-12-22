@@ -9,7 +9,7 @@ import signUp from "./pages/sign-up";
  * The package's pages. They are public. The app mounts the router at the
  * path it passed to configure:
  *
- *   app.route("/account/*", password.router);
+ *   app.route("/account/*", passwordRouter);
  *
  * @server
  */
