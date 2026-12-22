@@ -410,9 +410,11 @@ export function resetPassword(token: string, password: string): User {
     setPassword(user.id, password);
     clearFailures(user.email);
 
-    for (const row of session.findActiveSessions("userId", user.id)) {
-      session.revoke(row.token);
-    }
+    // The session holds only a user id. Signing the person in and then
+    // ending every session of that user signs out every device, this one
+    // included, so the next sign in anywhere needs the new password.
+    session.login(user.id);
+    session.logout(true);
 
     return user;
   });
