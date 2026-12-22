@@ -135,3 +135,11 @@ password.configure(config.password as PasswordOptions, { ... });
 `SignInView` also takes `email` and `password`, which fill the form when the
 page opens. An app passes them from a development-only config value so a
 local sign in is ready to submit, and leaves them out in production.
+
+## The forms' rpc functions
+
+`signInWithPassword(form)`, `signUpWithPassword(form)`, `sendReset(form)` and
+`chooseNewPassword(form)` are the `@rpc` functions the four forms call, and
+they are exported, so an app's own page can call them. An app with a demo
+sign-in card calls `signInWithPassword({ email, password })` from the card's
+button. It runs every step of a sign in, the `afterPassword` hook included.

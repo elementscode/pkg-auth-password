@@ -14,3 +14,4 @@ export {
   submitSignUp,
   verifyPassword,
 } from "./services";
+export { chooseNewPassword, sendReset, signInWithPassword, signUpWithPassword } from "./rpc";
