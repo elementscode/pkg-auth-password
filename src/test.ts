@@ -1,0 +1,418 @@
+import { ForbiddenError, Request, ValidationError, db, equal, session, test, throws } from "@elements/app";
+import { User, createUser, currentUser, findUser, signIn } from "@elements/identity";
+import { configure } from "./configure";
+import { hashPassword, hashToken, verifyHash } from "./hash";
+import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from "./models";
+import { resetPage, signInPage, signUpPage } from "./pages";
+import {
+  canSignUp,
+  createReset,
+  isLocked,
+  requestReset,
+  resetIsValid,
+  resetPassword,
+  resetUrl,
+  setPassword,
+  signUp,
+  submitSignIn,
+  submitSignUp,
+  verifyPassword,
+} from "./services";
+import ResetEmail from "./templates/reset-email";
+import { ResetView } from "./templates/reset-view";
+import { SignInView } from "./templates/sign-in-view";
+import { SignUpView } from "./templates/sign-up-view";
+
+const GOOD = "correct horse battery";
+const OTHER = "another long password";
+
+/* An email no other test file uses, so two files never wait on one row. */
+function uniqueEmail(name: string): string {
+  return `${name}.${crypto.randomUUID().slice(0, 8)}@password.test`;
+}
+
+function makeUser(name: string, password: string = GOOD): User {
+  const user = createUser({ email: uniqueEmail(name), name });
+
+  setPassword(user.id, password);
+
+  return user;
+}
+
+function resetCount(userId: string): number {
+  return db.query<{ n: number }>`
+    select count(*)::int as n
+    from password.resets
+    where userId = ${userId}
+  `.firstOrThrow().n;
+}
+
+test("password", () => {
+  test("hashPassword salts each hash, and verifyHash accepts only the password", () => {
+    const first = hashPassword(GOOD);
+    const second = hashPassword(GOOD);
+
+    equal(first === second, false);
+    equal(first.startsWith("scrypt$"), true);
+    equal(first.includes(GOOD), false);
+    equal(verifyHash(GOOD, first), true);
+    equal(verifyHash(GOOD, second), true);
+    equal(verifyHash(OTHER, first), false);
+    equal(verifyHash(GOOD, "not a hash"), false);
+  });
+
+  test("setPassword stores a hash, and verifyPassword returns the user for it", () => {
+    const user = makeUser("ada");
+
+    const stored = db.query<{ hash: string }>`
+      select hash
+      from password.passwords
+      where userId = ${user.id}
+    `.firstOrThrow().hash;
+
+    equal(stored.includes(GOOD), false);
+    equal(verifyPassword(user.email, GOOD)?.id, user.id);
+    equal(verifyPassword(user.email.toUpperCase(), GOOD)?.id, user.id);
+    equal(verifyPassword(user.email, OTHER), undefined);
+    equal(verifyPassword(uniqueEmail("nobody"), GOOD), undefined);
+  });
+
+  test("setPassword replaces the password, and refuses a short one and a missing user", () => {
+    const user = makeUser("grace");
+
+    setPassword(user.id, OTHER);
+
+    equal(verifyPassword(user.email, GOOD), undefined);
+    equal(verifyPassword(user.email, OTHER)?.id, user.id);
+    equal(throws(() => setPassword(user.id, "too short")) instanceof ValidationError, true);
+    throws(() => setPassword("00000000-0000-7000-8000-000000000000", GOOD));
+  });
+
+  test("verifyPassword refuses a user without a password and a disabled user", () => {
+    const bare = createUser({ email: uniqueEmail("bare"), name: "Bare" });
+    const disabled = makeUser("disabled");
+
+    db.query`
+      update identity.users
+      set disabledAt = now()
+      where id = ${disabled.id}
+    `;
+
+    equal(verifyPassword(bare.email, GOOD), undefined);
+    equal(verifyPassword(disabled.email, GOOD), undefined);
+  });
+
+  test("verifyPassword does not sign anyone in", () => {
+    const user = makeUser("quiet");
+
+    verifyPassword(user.email, GOOD);
+
+    equal(session.isLoggedIn(), false);
+  });
+
+  test("wrong passwords lock the email, and the lock ends", () => {
+    const user = makeUser("linus");
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS - 1; i++) {
+      equal(verifyPassword(user.email, OTHER), undefined);
+    }
+
+    equal(isLocked(user.email), false);
+    equal(verifyPassword(user.email, OTHER), undefined);
+    equal(isLocked(user.email), true);
+    equal(verifyPassword(user.email, GOOD), undefined, "the right password is refused while locked");
+    equal(throws(() => submitSignIn({ email: user.email, password: GOOD })).message.includes(`${LOCK_MINUTES} minutes`), true);
+
+    db.query`
+      update password.attempts
+      set lockedUntil = now() - interval '1 second'
+      where email = ${user.email}
+    `;
+
+    equal(isLocked(user.email), false);
+    equal(verifyPassword(user.email, GOOD)?.id, user.id);
+  });
+
+  test("a correct password clears the count of wrong ones", () => {
+    const user = makeUser("margaret");
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS - 1; i++) {
+      verifyPassword(user.email, OTHER);
+    }
+
+    equal(verifyPassword(user.email, GOOD)?.id, user.id);
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS - 1; i++) {
+      verifyPassword(user.email, OTHER);
+    }
+
+    equal(isLocked(user.email), false);
+  });
+
+  test("wrong passwords older than the lock time are not counted", () => {
+    const user = makeUser("ken");
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS - 1; i++) {
+      verifyPassword(user.email, OTHER);
+    }
+
+    db.query`
+      update password.attempts
+      set lastFailedAt = now() - interval '1 hour'
+      where email = ${user.email}
+    `;
+
+    verifyPassword(user.email, OTHER);
+
+    equal(isLocked(user.email), false);
+  });
+
+  test("an email with no user locks the same way", () => {
+    const email = uniqueEmail("ghost");
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
+      verifyPassword(email, OTHER);
+    }
+
+    equal(isLocked(email), true);
+  });
+
+  test("signUp with sign-up open creates a user who can sign in with the password", () => {
+    const seen: string[] = [];
+
+    configure({ signUp: "open" }, { onSignUp: (user) => seen.push(user.id) });
+
+    const email = uniqueEmail("Open");
+    const user = signUp({ email, name: "Open", password: GOOD });
+
+    equal(user.email, email.toLowerCase());
+    equal(verifyPassword(email, GOOD)?.id, user.id);
+    equal(seen, [user.id]);
+    equal(session.isLoggedIn(), false);
+    equal(throws(() => signUp({ email, name: "Again", password: GOOD })) instanceof ValidationError, true);
+
+    configure();
+  });
+
+  test("signUp refuses a blank name, a bad email and a short password, with a message for each field", () => {
+    configure({ signUp: "open" });
+
+    const err = throws(() => signUp({ email: "nope", name: " ", password: "short" })) as ValidationError;
+
+    configure();
+
+    equal(Object.keys(err.errors ?? {}).sort(), ["email", "name", "password"]);
+  });
+
+  test("signUp with sign-up closed takes the first user, who gets firstUserRoles, then refuses", () => {
+    configure({ signUp: "closed", firstUserRoles: ["owner", "employee"] });
+
+    // Closed sign-up depends on the whole table, so this test empties it
+    // inside its own transaction, which is rolled back.
+    db.query`delete from identity.users`;
+
+    equal(canSignUp(), true);
+
+    const owner = signUp({ email: uniqueEmail("owner"), name: "Owner", password: GOOD });
+
+    equal(owner.roles, ["owner", "employee"]);
+    equal(canSignUp(), false);
+    equal(throws(() => signUp({ email: uniqueEmail("second"), name: "Second", password: GOOD })) instanceof ForbiddenError, true);
+
+    configure({ signUp: "open", firstUserRoles: ["owner"] });
+
+    equal(signUp({ email: uniqueEmail("third"), name: "Third", password: GOOD }).roles, []);
+
+    configure();
+  });
+
+  test("a throw in onSignUp removes the account", () => {
+    const email = uniqueEmail("refused");
+
+    configure({ signUp: "open" }, {
+      onSignUp: () => {
+        throw new Error("refused by the app");
+      },
+    });
+
+    throws(() => signUp({ email, name: "Refused", password: GOOD }));
+
+    configure();
+
+    equal(verifyPassword(email, GOOD), undefined);
+  });
+
+  test("requestReset answers the same for a user and for an unknown email, and makes a link only for the user", () => {
+    const user = makeUser("dennis");
+
+    equal(requestReset(user.email), undefined);
+    equal(requestReset(uniqueEmail("unknown")), undefined);
+    equal(resetCount(user.id), 1);
+  });
+
+  test("the reset email holds the link, and the link starts with appUrl", () => {
+    configure({ path: "/login", appUrl: "https://app.example.test/" });
+
+    const url = resetUrl("TOKEN");
+
+    configure();
+
+    equal(url, "https://app.example.test/login/reset/TOKEN");
+    equal(resetUrl("TOKEN"), "/account/reset/TOKEN");
+
+    const body = new ResetEmail({ name: "Dennis", url, minutes: 60 });
+
+    equal(body.toHtml().includes(url), true);
+    equal(body.toText().includes("60 minutes"), true);
+  });
+
+  test("resetPassword sets the new password once, and stores only the hash of the token", () => {
+    const user = makeUser("barbara");
+    const token = createReset(user.id);
+
+    const stored = db.query<{ tokenHash: string }>`
+      select tokenHash
+      from password.resets
+      where userId = ${user.id}
+    `.firstOrThrow().tokenHash;
+
+    equal(stored, hashToken(token));
+    equal(stored.includes(token), false);
+    equal(resetIsValid(token), true);
+    equal(resetPassword(token, OTHER).id, user.id);
+    equal(verifyPassword(user.email, OTHER)?.id, user.id);
+    equal(verifyPassword(user.email, GOOD), undefined);
+    equal(resetIsValid(token), false);
+    equal(throws(() => resetPassword(token, GOOD)) instanceof ValidationError, true);
+  });
+
+  test("resetPassword refuses an expired token, an unknown token, and a token replaced by a newer one", () => {
+    const user = makeUser("edsger");
+    const replaced = createReset(user.id);
+    const expired = createReset(user.id);
+
+    db.query`
+      update password.resets
+      set expiresAt = now() - interval '1 second'
+      where tokenHash = ${hashToken(expired)}
+    `;
+
+    throws(() => resetPassword(replaced, OTHER));
+    throws(() => resetPassword(expired, OTHER));
+    throws(() => resetPassword("no such token", OTHER));
+
+    equal(verifyPassword(user.email, GOOD)?.id, user.id);
+  });
+
+  test("resetPassword refuses a short password and keeps the token usable", () => {
+    const user = makeUser("tony");
+    const token = createReset(user.id);
+
+    equal(throws(() => resetPassword(token, "short")) instanceof ValidationError, true);
+    equal(resetIsValid(token), true);
+  });
+
+  test("resetPassword unlocks the email", () => {
+    const user = makeUser("frances");
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
+      verifyPassword(user.email, OTHER);
+    }
+
+    resetPassword(createReset(user.id), OTHER);
+
+    equal(isLocked(user.email), false);
+    equal(verifyPassword(user.email, OTHER)?.id, user.id);
+  });
+
+  test("submitSignIn signs the user in when afterPassword returns nothing", () => {
+    const user = makeUser("john");
+
+    configure({ afterSignIn: "/home" }, { afterPassword: () => undefined });
+
+    const next = submitSignIn({ email: user.email, password: GOOD });
+
+    configure();
+
+    equal(next, "/home");
+    equal(currentUser()?.id, user.id);
+  });
+
+  test("submitSignIn does not sign the user in when afterPassword returns a URL", () => {
+    const user = makeUser("radia");
+    const seen: string[] = [];
+
+    configure({}, {
+      afterPassword: (checked) => {
+        // A hook that queries is made async by the build, and is awaited.
+        seen.push(findUser(checked.id)?.id ?? "");
+
+        return "/account/two-factor";
+      },
+    });
+
+    const next = submitSignIn({ email: user.email, password: GOOD });
+
+    configure();
+
+    equal(next, "/account/two-factor");
+    equal(seen, [user.id]);
+    equal(session.isLoggedIn(), false);
+  });
+
+  test("submitSignIn answers a wrong email and a wrong password the same", () => {
+    const user = makeUser("leslie");
+    const wrongPassword = throws(() => submitSignIn({ email: user.email, password: OTHER }));
+    const wrongEmail = throws(() => submitSignIn({ email: uniqueEmail("nobody"), password: OTHER }));
+
+    equal(wrongPassword.message, wrongEmail.message);
+    equal(wrongPassword instanceof ValidationError, true);
+    equal(session.isLoggedIn(), false);
+  });
+
+  test("submitSignUp creates the account and signs the new user in", () => {
+    const email = uniqueEmail("shafi");
+
+    configure({ signUp: "open" });
+
+    const next = submitSignUp({ email, name: "Shafi", password: GOOD });
+
+    configure();
+
+    equal(next, "/");
+    equal(currentUser()?.email, email);
+  });
+
+  test("the page functions return the attributes of their views", () => {
+    const user = makeUser("lynn");
+    const token = createReset(user.id);
+
+    configure({ path: "/login", signUp: "open" });
+
+    const signInData = signInPage({} as Request);
+    const signUpData = signUpPage({} as Request);
+    const valid = resetPage({ params: { token } } as unknown as Request);
+    const invalid = resetPage({ params: { token: "no such token" } } as unknown as Request);
+
+    configure();
+
+    equal(signInData, { path: "/login", canSignUp: true });
+    equal(signUpData, { path: "/login", open: true });
+    equal(valid, { path: "/login", token, valid: true });
+    equal(invalid.valid, false);
+  });
+
+  test("the views link under the mount path", () => {
+    const signInHtml = new SignInView({ path: "/login", canSignUp: true }).toHtml();
+    const closed = new SignUpView({ path: "/login", open: false }).toHtml();
+    const expired = new ResetView({ path: "/login", token: "x", valid: false }).toHtml();
+
+    equal(signInHtml.includes("/login/forgot"), true);
+    equal(signInHtml.includes("/login/sign-up"), true);
+    equal(new SignInView({ path: "/login", canSignUp: false }).toHtml().includes("/login/sign-up"), false);
+    equal(closed.includes("Sign-up is closed"), true);
+    equal(closed.includes("<form"), false);
+    equal(expired.includes("not valid or has expired"), true);
+    equal(expired.includes("<form"), false);
+  });
+});

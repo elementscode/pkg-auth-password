@@ -1,0 +1,17 @@
+import { SignUpView } from "../../templates/sign-up-view";
+
+<html lang="en" class="page-password-sign-up" (
+  path: string = "/account",
+  open: boolean = true,
+)>
+  <head>
+    <title>Create an account</title>
+    <meta name="description" content="Create an account with your email and a password.">
+    <meta name="robots" content="noindex">
+  </head>
+  <body>
+    <main class="container">
+      <SignUpView {path} {open} />
+    </main>
+  </body>
+</html>

@@ -1,0 +1,63 @@
+import "../form.css";
+import { Alert } from "@elements/ui/alert";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { PasswordInput } from "@elements/ui/password-input";
+import { SignInForm } from "../../models";
+import { signInWithPassword } from "../../rpc";
+import { FormState, newFormState, showError } from "../form";
+
+/* On success the server's answer carries a redirect, so the form stays busy. */
+function onSubmit(state: FormState<SignInForm>): void {
+  state.busy = true;
+
+  try {
+    signInWithPassword(state.form);
+    state.errors = {};
+    state.message = "";
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+/**
+ * The whole content of the sign-in page: the email and password form, its
+ * messages, and links to the forgot and sign-up pages. Its attributes are
+ * what `signInPage(req)` returns.
+ */
+<SignInView (
+  path: string = "/account",
+  canSignUp: boolean = false,
+  private state: FormState<SignInForm> = newFormState({ email: "", password: "" }),
+)>
+  <section class="password-view stack is-lg">
+    <h1>Sign in</h1>
+
+    <Alert e:if={state.message} variant="danger" description={state.message} />
+
+    <form class="stack is-md" onsubmit={() => onSubmit(state)}>
+      <Field label="Email" errors={state.errors.email ?? []} required>
+        <Input type="email"
+               name="email"
+               value={state.form.email}
+               autocomplete="email"
+               autocapitalize="none"
+               spellcheck="false" />
+      </Field>
+
+      <Field label="Password" errors={state.errors.password ?? []} required>
+        <PasswordInput name="password"
+                       value={state.form.password}
+                       autocomplete="current-password" />
+      </Field>
+
+      <Button type="submit" variant="primary" block loading={state.busy}>Sign in</Button>
+    </form>
+
+    <p class="password-view-links">
+      <a href={`${path}/forgot`}>Forgot your password?</a>
+      <a e:if={canSignUp} href={`${path}/sign-up`}>Create an account</a>
+    </p>
+  </section>
+</SignInView>

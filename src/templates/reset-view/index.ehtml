@@ -1,0 +1,68 @@
+import "../form.css";
+import { Alert } from "@elements/ui/alert";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { PasswordInput } from "@elements/ui/password-input";
+import { MIN_PASSWORD_LENGTH, ResetForm } from "../../models";
+import { chooseNewPassword } from "../../rpc";
+import { FormState, newFormState, showError } from "../form";
+
+function onSubmit(state: FormState<ResetForm>): void {
+  state.busy = true;
+
+  try {
+    chooseNewPassword(state.form);
+    state.errors = {};
+    state.message = "";
+    state.done = true;
+    state.busy = false;
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+/**
+ * The whole content of the page a reset link opens: a form that takes the
+ * new password. With `valid` false it says the link no longer works. Its
+ * attributes are what `resetPage(req)` returns.
+ */
+<ResetView (
+  path: string = "/account",
+  token: string = "",
+  valid: boolean = true,
+  private state: FormState<ResetForm> = newFormState({ token, password: "" }),
+)>
+  <section class="password-view stack is-lg">
+    <h1>Choose a new password</h1>
+
+    <Alert e:if={!valid && !state.done}
+           variant="warning"
+           description="This link is not valid or has expired. Ask for a new one." />
+
+    <Alert e:if={state.done}
+           variant="success"
+           role="status"
+           description="Your password was changed. Sign in with the new one." />
+
+    <Alert e:if={state.message} variant="danger" description={state.message} />
+
+    <form e:if={valid && !state.done} class="stack is-md" onsubmit={() => onSubmit(state)}>
+      <Field label="New password"
+             description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+             errors={state.errors.password ?? []}
+             required>
+        <PasswordInput name="password"
+                       value={state.form.password}
+                       autocomplete="new-password"
+                       minlength={MIN_PASSWORD_LENGTH} />
+      </Field>
+
+      <Button type="submit" variant="primary" block loading={state.busy}>Save password</Button>
+    </form>
+
+    <p class="password-view-links">
+      <a href={`${path}/sign-in`}>Sign in</a>
+      <a e:if={!valid} href={`${path}/forgot`}>Ask for a new link</a>
+    </p>
+  </section>
+</ResetView>

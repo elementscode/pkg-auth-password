@@ -1,0 +1,18 @@
+import { ResetView } from "../../templates/reset-view";
+
+<html lang="en" class="page-password-reset" (
+  path: string = "/account",
+  token: string = "",
+  valid: boolean = true,
+)>
+  <head>
+    <title>Choose a new password</title>
+    <meta name="description" content="Choose a new password with the link from your email.">
+    <meta name="robots" content="noindex">
+  </head>
+  <body>
+    <main class="container">
+      <ResetView {path} {token} {valid} />
+    </main>
+  </body>
+</html>

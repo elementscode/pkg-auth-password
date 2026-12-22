@@ -1,0 +1,28 @@
+import "./style.css";
+
+/**
+ * The email with the link to choose a new password. `url` is the link and
+ * `minutes` is how long it works.
+ *
+ * @email
+ */
+<html lang="en" (
+  name: string,
+  url: string,
+  minutes: number,
+)>
+  <head>
+    <title>Reset your password</title>
+  </head>
+  <body class="email password-reset-email">
+    <div class="email-wrap">
+      <h1>Reset your password</h1>
+      <p>Hello {name},</p>
+      <p>Use this link to choose a new password. It works once, for the next {minutes} minutes.</p>
+      <p><a class="password-reset-email-button" href={url}>Choose a new password</a></p>
+      <div class="email-footer">
+        <p>If you did not ask for this, ignore this email. Your password stays the same.</p>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,60 @@
+import "../form.css";
+import { Alert } from "@elements/ui/alert";
+import { Button } from "@elements/ui/button";
+import { Field } from "@elements/ui/field";
+import { Input } from "@elements/ui/input";
+import { ForgotForm } from "../../models";
+import { sendReset } from "../../rpc";
+import { FormState, newFormState, showError } from "../form";
+
+function onSubmit(state: FormState<ForgotForm>): void {
+  state.busy = true;
+
+  try {
+    sendReset(state.form);
+    state.errors = {};
+    state.message = "";
+    state.done = true;
+    state.busy = false;
+  } catch (err) {
+    showError(state, err);
+  }
+}
+
+/**
+ * The whole content of the forgot-password page: a form that takes an email
+ * and sends the reset link. The message after it is the same whether or not
+ * the email is a user. Its attributes are what `forgotPage(req)` returns.
+ */
+<ForgotView (
+  path: string = "/account",
+  private state: FormState<ForgotForm> = newFormState({ email: "" }),
+)>
+  <section class="password-view stack is-lg">
+    <h1>Reset your password</h1>
+
+    <Alert e:if={state.done}
+           variant="success"
+           role="status"
+           description="If that email has an account, a link to choose a new password is on its way." />
+
+    <Alert e:if={state.message} variant="danger" description={state.message} />
+
+    <form class="stack is-md" onsubmit={() => onSubmit(state)}>
+      <Field label="Email" errors={state.errors.email ?? []} required>
+        <Input type="email"
+               name="email"
+               value={state.form.email}
+               autocomplete="email"
+               autocapitalize="none"
+               spellcheck="false" />
+      </Field>
+
+      <Button type="submit" variant="primary" block loading={state.busy}>Email me a link</Button>
+    </form>
+
+    <p class="password-view-links">
+      <a href={`${path}/sign-in`}>Back to sign in</a>
+    </p>
+  </section>
+</ForgotView>

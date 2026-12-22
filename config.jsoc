@@ -1,23 +1,36 @@
 {
-  name: "password",
-  version: "1.0.0",
-
+  name: "@elements/password",
+  version: "0.1.0",
   package: {
     peerDependencies: {
-      "@elements/app": "*",
+      "@elements/app": ">=0.34.0",
+      "@elements/identity": ">=0.1.0",
+      "@elements/ui": ">=0.29.0",
     },
-
-    local: ["@elements/app"],
+    local: ["@elements/*"],
   },
-
   resolve: {
     imports: {
       "#config": "./config.jsoc",
+      "#crypto": {
+        browser: "./src/empty.browser.ts",
+        default: "crypto",
+      },
     },
-
     exports: {
       ".": "./src/index.ts",
+      "./models": "./src/models.ts",
+      "./templates/*": "./src/templates/*/index.ehtml",
+      "./router": {
+        browser: "./src/empty.browser.ts",
+        default: "./src/router.ts",
+      },
     },
+  },
+  // Tests render the reset email to the log. Nothing is sent from here.
+  email: {
+    live: false,
+    from: "dev@example.com",
   },
 
   database: {

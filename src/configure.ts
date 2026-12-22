@@ -1,0 +1,125 @@
+import type { User } from "@elements/identity";
+
+/**
+ * Plain values from the app's config.jsoc, passed as `config.password`.
+ */
+export interface PasswordOptions {
+  /** The path the app mounts `router` at. Links in the pages start with it. */
+  path?: string;
+
+  /**
+   * "open": anyone can create an account. "closed": sign-up works only while
+   * no user exists, so the first person creates the owner account.
+   */
+  signUp?: "open" | "closed";
+
+  /** The roles given to the first user who signs up. */
+  firstUserRoles?: string[];
+
+  /** Where a person is sent after signing in. */
+  afterSignIn?: string;
+
+  /** How long the link in a reset email works. */
+  resetExpiresMinutes?: number;
+
+  /**
+   * The base URL for the link in the reset email, such as
+   * "https://app.example.com". When empty, the link uses the app's own URL
+   * for the active environment.
+   */
+  appUrl?: string;
+}
+
+/**
+ * Functions the app passes to the package. A name starting with `on` is an
+ * event the package reports. `afterPassword` is a function the app supplies.
+ */
+export interface PasswordHooks {
+  /**
+   * Called after a correct password, before anyone is signed in. When it
+   * returns a URL, the package does not sign the user in and sends the
+   * browser to that URL, where another step, such as a two-factor code,
+   * finishes the sign in. When it returns nothing, the package signs the
+   * user in and sends the browser to `afterSignIn`.
+   */
+  afterPassword?: (user: User) => string | undefined | Promise<string | undefined>;
+
+  /**
+   * Called after a new account is created, inside the same `db.tx()`. A
+   * throw removes the account.
+   */
+  onSignUp?: (user: User) => unknown;
+}
+
+const DEFAULTS: Required<PasswordOptions> = {
+  path: "/account",
+  signUp: "closed",
+  firstUserRoles: [],
+  afterSignIn: "/",
+  resetExpiresMinutes: 60,
+  appUrl: "",
+};
+
+let options: Required<PasswordOptions> = DEFAULTS;
+
+let hooks: PasswordHooks = {};
+
+/**
+ * Sets the package's options and hooks. Call it in the app's index.ts before
+ * `app.start(config)`.
+ *
+ * @server
+ */
+export function configure(opts?: PasswordOptions, fns?: PasswordHooks): void {
+  options = { ...DEFAULTS, ...opts };
+  hooks = { ...fns };
+}
+
+/** @server */
+export function passwordOptions(): Required<PasswordOptions> {
+  return options;
+}
+
+/*
+ * A hook the app passes can query the database, and the build then makes it
+ * async. Each hook is called through a function with a `@redirect` build tag
+ * that names its async version, so the build awaits the call here and in
+ * every caller, and the callers stay written as plain calls.
+ */
+
+/**
+ * Calls the app's `afterPassword` hook and returns the URL it gave, or
+ * undefined when no hook was passed or it returned nothing.
+ *
+ * @server
+ * @redirect to=afterPasswordAsync
+ */
+export function afterPassword(user: User): string | undefined {
+  throw new Error("@elements/password: afterPassword() is called through afterPasswordAsync().");
+}
+
+/** @server */
+export async function afterPasswordAsync(user: User): Promise<string | undefined> {
+  if (!hooks.afterPassword) {
+    return undefined;
+  }
+
+  return (await hooks.afterPassword(user)) || undefined;
+}
+
+/**
+ * Calls the app's `onSignUp` hook, when one was passed.
+ *
+ * @server
+ * @redirect to=reportSignUpAsync
+ */
+export function reportSignUp(user: User): void {
+  throw new Error("@elements/password: reportSignUp() is called through reportSignUpAsync().");
+}
+
+/** @server */
+export async function reportSignUpAsync(user: User): Promise<void> {
+  if (hooks.onSignUp) {
+    await hooks.onSignUp(user);
+  }
+}

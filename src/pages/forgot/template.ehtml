@@ -1,0 +1,16 @@
+import { ForgotView } from "../../templates/forgot-view";
+
+<html lang="en" class="page-password-forgot" (
+  path: string = "/account",
+)>
+  <head>
+    <title>Reset your password</title>
+    <meta name="description" content="Get a link by email to choose a new password.">
+    <meta name="robots" content="noindex">
+  </head>
+  <body>
+    <main class="container">
+      <ForgotView {path} />
+    </main>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+import { SignInView } from "../../templates/sign-in-view";
+
+<html lang="en" class="page-password-sign-in" (
+  path: string = "/account",
+  canSignUp: boolean = false,
+)>
+  <head>
+    <title>Sign in</title>
+    <meta name="description" content="Sign in with your email and password.">
+    <meta name="robots" content="noindex">
+  </head>
+  <body>
+    <main class="container">
+      <SignInView {path} {canSignUp} />
+    </main>
+  </body>
+</html>
