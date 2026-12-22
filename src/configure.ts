@@ -13,7 +13,7 @@ export interface PasswordOptions {
    * is string because a value read from config.jsoc is a string. Any other
    * value is refused by configure.
    */
-  signUp?: string;
+  signUp?: "open" | "closed";
 
   /** The roles given to the first user who signs up. */
   firstUserRoles?: string[];

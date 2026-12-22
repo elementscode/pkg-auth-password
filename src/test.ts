@@ -1,6 +1,6 @@
 import { ForbiddenError, Request, ValidationError, db, equal, session, test, throws } from "@elements/app";
 import { User, createUser, currentUser, findUser, signIn } from "@elements/identity";
-import { configure } from "./configure";
+import { PasswordOptions, configure } from "./configure";
 import { hashPassword, hashToken, verifyHash } from "./hash";
 import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from "./models";
 import { resetPage, signInPage, signUpPage } from "./pages";
@@ -227,7 +227,11 @@ test("password", () => {
   });
 
   test("configure refuses a signUp option that is not open or closed", () => {
-    throws(() => configure({ signUp: "invite" }));
+    // A value from config.jsoc is typed as a string, and an app casts it, so
+    // a wrong one reaches configure only at run time.
+    const fromConfig = { signUp: "invite" as string };
+
+    throws(() => configure(fromConfig as PasswordOptions));
 
     configure();
   });

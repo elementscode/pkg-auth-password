@@ -32,7 +32,7 @@ configure(opts?: PasswordOptions, hooks?: PasswordHooks): void
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `path` | `string` | `"/account"` | The path the app mounts the router at. |
-| `signUp` | `string` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
+| `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
 | `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
 | `afterSignIn` | `string` | `"/"` | Where the browser goes after sign in. |
 | `resetExpiresMinutes` | `number` | `60` | How long a reset link works. |
@@ -120,4 +120,14 @@ password: {
   firstUserRoles: ["owner"],
   afterSignIn: "/",
 },
+```
+
+The options have precise types. A value from `config.jsoc` is typed as a
+plain string, so the app casts at the call, and `configure` checks the value
+when the app starts:
+
+```ts
+import type { PasswordOptions } from "@elements/password";
+
+password.configure(config.password as PasswordOptions, { ... });
 ```
