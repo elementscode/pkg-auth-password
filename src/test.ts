@@ -218,7 +218,7 @@ test("password", () => {
 
     const owner = signUp({ email: uniqueEmail("owner"), name: "Owner", password: GOOD });
 
-    equal(owner.roles, ["owner", "employee"]);
+    equal(owner.roles, ["employee", "owner"]);
     equal(canSignUp(), false);
     equal(throws(() => signUp({ email: uniqueEmail("second"), name: "Second", password: GOOD })) instanceof ForbiddenError, true);
 
@@ -299,6 +299,84 @@ test("password", () => {
     equal(throws(() => resetPassword(token, GOOD)) instanceof ValidationError, true);
   });
 
+  test("the database refuses an empty hash, an untrimmed or uppercase email, a negative count, and a reset that expires before it was made", () => {
+    const user = makeUser("constraints");
+
+    throws(() => {
+      db.query`update password.passwords set hash = '' where userId = ${user.id}`;
+    });
+
+    throws(() => {
+      db.query`insert into password.attempts (email, failedCount, lastFailedAt) values ('Upper@password.test', 1, now())`;
+    });
+
+    throws(() => {
+      db.query`insert into password.attempts (email, failedCount, lastFailedAt) values (' spaced@password.test', 1, now())`;
+    });
+
+    throws(() => {
+      db.query`insert into password.attempts (email, failedCount, lastFailedAt) values (${uniqueEmail("negative")}, -1, now())`;
+    });
+
+    throws(() => {
+      db.query`insert into password.attempts (email) values (${uniqueEmail("nodefault")})`;
+    });
+
+    throws(() => {
+      db.query`
+        insert into password.resets (userId, tokenHash, expiresAt)
+        values (${user.id}, ${hashToken("early")}, now() - interval '1 minute')
+      `;
+    });
+
+    throws(() => {
+      db.query`
+        insert into password.resets (userId, tokenHash, expiresAt)
+        values (${user.id}, '', now() + interval '1 minute')
+      `;
+    });
+  });
+
+  test("deleting a user removes their password and their reset links", () => {
+    const user = makeUser("removed");
+
+    createReset(user.id);
+    db.query`delete from identity.users where id = ${user.id}`;
+
+    equal(db.query`select 1 from password.passwords where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from password.resets where userId = ${user.id}`.empty(), true);
+  });
+
+  test("the failure that locks an email sets its count to zero and its lock to LOCK_MINUTES from now", () => {
+    const user = makeUser("counted");
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS - 1; i++) {
+      verifyPassword(user.email, OTHER);
+    }
+
+    const before = db.query<{ failedCount: number; locked: boolean }>`
+      select
+        failedCount,
+        lockedUntil is not null as locked
+      from password.attempts
+      where email = ${user.email}
+    `.firstOrThrow();
+
+    equal(before, { failedCount: MAX_FAILED_ATTEMPTS - 1, locked: false });
+
+    verifyPassword(user.email, OTHER);
+
+    const after = db.query<{ failedCount: number; minutes: number }>`
+      select
+        failedCount,
+        round(extract(epoch from lockedUntil - now()) / 60)::int as minutes
+      from password.attempts
+      where email = ${user.email}
+    `.firstOrThrow();
+
+    equal(after, { failedCount: 0, minutes: LOCK_MINUTES });
+  });
+
   test("resetPassword refuses an expired token, an unknown token, and a token replaced by a newer one", () => {
     const user = makeUser("edsger");
     const replaced = createReset(user.id);
@@ -306,7 +384,9 @@ test("password", () => {
 
     db.query`
       update password.resets
-      set expiresAt = now() - interval '1 second'
+      set
+        createdAt = now() - interval '2 hours',
+        expiresAt = now() - interval '1 second'
       where tokenHash = ${hashToken(expired)}
     `;
 

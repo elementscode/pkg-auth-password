@@ -7,10 +7,13 @@ for the users of `@elements/identity`. Identity is a peer dependency.
 
 Schema `password`.
 
-- `password.passwords`: `userId` (references `identity.users`), `hash`,
-  `createdAt`, `updatedAt`.
-- `password.resets`: `id`, `userId`, `tokenHash`, `expiresAt`, `usedAt`.
-- `password.attempts`: `email`, `failedCount`, `lastFailedAt`, `lockedUntil`.
+| Table | Columns | Keys and references |
+|---|---|---|
+| `password.passwords` | `userId`, `createdAt`, `updatedAt`, `hash` | Primary key `userId`, which references `identity.users` with `on delete cascade`. A check refuses an empty `hash`. |
+| `password.resets` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `identity.users` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`, and a `usedAt` before `createdAt`. `usedAt` is null while the link can still be used. |
+| `password.attempts` | `email`, `createdAt`, `updatedAt`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `email`, checked trimmed and lowercased. It is not a foreign key, because the email need not be a user. `failedCount` is checked zero or more. `failedCount` and `lastFailedAt` have no default, because a row is inserted only after a failure. `lockedUntil` is null when the email is not locked. |
+
+No column holds a fixed set of values, so the package has no enum type.
 
 A password is hashed with Node's `crypto.scrypt` (N 32768, r 8, p 1) and a
 random 16 byte salt for each password, and compared in constant time. The
@@ -22,6 +25,11 @@ development log.
 5 wrong passwords in a row for one email lock that email for 15 minutes.
 While it is locked every password is refused, the right one included. The
 count is kept per email as typed, whether or not the email is a user.
+
+The rule that counts a wrong password and sets the lock is the Postgres
+function `identity.countFailure`, which `@elements/identity` creates and
+`@elements/two-factor` also calls. `MAX_FAILED_ATTEMPTS` and `LOCK_MINUTES`
+are the two numbers this package passes to it.
 
 ## configure
 

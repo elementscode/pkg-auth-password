@@ -62,9 +62,11 @@ export function isLocked(email: string): boolean {
 }
 
 /*
- * Counts a wrong password for an email. A count older than LOCK_MINUTES
- * starts again at one. The count that reaches MAX_FAILED_ATTEMPTS locks the
- * email for LOCK_MINUTES and starts again at zero.
+ * Counts a wrong password for an email. The rule is identity's Postgres
+ * function identity.countFailure, which two-factor calls too: a count older
+ * than LOCK_MINUTES starts again at one, and the count that reaches
+ * MAX_FAILED_ATTEMPTS locks the email for LOCK_MINUTES and starts again at
+ * zero.
  */
 function recordFailure(address: string): void {
   if (address.length > MAX_EMAIL_LENGTH) {
@@ -83,16 +85,17 @@ function recordFailure(address: string): void {
     )
     on conflict (email) do update
     set
-      failedCount = case
-        when a.lastFailedAt < now() - ${LOCK_MINUTES}::int * interval '1 minute' then 1
-        when a.failedCount + 1 >= ${MAX_FAILED_ATTEMPTS}::int then 0
-        else a.failedCount + 1
-      end,
-      lockedUntil = case
-        when a.lastFailedAt < now() - ${LOCK_MINUTES}::int * interval '1 minute' then null
-        when a.failedCount + 1 >= ${MAX_FAILED_ATTEMPTS}::int then now() + ${LOCK_MINUTES}::int * interval '1 minute'
-        else null
-      end,
+      (failedCount, lockedUntil) = (
+        select
+          f.nextFailedCount,
+          f.nextLockedUntil
+        from identity.countFailure(
+          a.failedCount,
+          a.lastFailedAt,
+          ${MAX_FAILED_ATTEMPTS}::int,
+          ${LOCK_MINUTES}::int
+        ) f
+      ),
       lastFailedAt = now()
   `;
 }
