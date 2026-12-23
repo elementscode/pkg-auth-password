@@ -25,7 +25,7 @@ const SALT_LENGTH = 16;
  * @redirect to=deriveKeyAsync
  */
 function deriveKey(password: string, salt: Buffer, cost: number, blockSize: number, parallel: number, length: number): Buffer {
-  throw new Error("@elements/password: deriveKey() is called through deriveKeyAsync().");
+  throw new Error("@elements/auth-password: deriveKey() is called through deriveKeyAsync().");
 }
 
 /** @server */

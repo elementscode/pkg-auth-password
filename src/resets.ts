@@ -1,14 +1,16 @@
-import { db, email, getAppUrl } from "@elements/app";
-import { User, findUserByEmail, hashToken, newToken } from "@elements/identity";
-import { PasswordEmail, hasSendEmail, passwordOptions, sendEmail } from "./configure";
-import ResetEmail from "./templates/reset-email";
-import { RESET_ACTION, RESET_IGNORE, RESET_SUBJECT, resetGreeting, resetHow } from "./templates/reset-email/words";
+import { NotFoundError, db, getAppUrl } from "@elements/app";
+import { User, findUser, findUserByEmail, hashToken, newToken } from "@elements/auth";
+import { authPasswordOptions, reportResetRequested } from "./configure";
+import { ResetEmailData } from "./models";
 
 /*
- * Reset links: making one, and emailing it. SendResetJob calls
- * sendResetEmail, so the request that asks for a link does the same work
- * whether or not the email is a user.
+ * Reset links: making one, and handing the data of its email to the app.
+ * SendResetJob calls deliverReset, so the request that asks for a link does
+ * the same work whether or not the email is a user.
  */
+
+/* The subject of the reset email, and the heading of its body. */
+const RESET_SUBJECT = "Reset your password";
 
 /* A reset that was just made: the id of its row, and the token of its link. */
 interface NewReset {
@@ -31,7 +33,7 @@ function addReset(userId: string): NewReset {
     ) values (
       ${userId},
       ${hashToken(token)},
-      now() + ${passwordOptions().resetExpiresMinutes}::int * interval '1 minute'
+      now() + ${authPasswordOptions().resetExpiresMinutes}::int * interval '1 minute'
     )
     returning id
   `.firstOrThrow();
@@ -50,100 +52,69 @@ export function createReset(userId: string): string {
 }
 
 /**
- * The link in a reset email. It starts with the `appUrl` option. When that
- * is empty the link is root-relative, and the email build puts the app's
- * own URL in front of it.
+ * The link in a reset email, which is absolute. It starts with the `appUrl`
+ * option, or with the app's own URL for the active environment when the
+ * option is empty.
  *
  * @server
  */
 export function resetUrl(token: string): string {
-  const options = passwordOptions();
+  const options = authPasswordOptions();
+  const base = options.appUrl || getAppUrl();
 
-  return `${options.appUrl.replace(/\/+$/, "")}${options.path}/reset/${token}`;
+  return `${base.replace(/\/+$/, "")}${options.path}/reset/${token}`;
 }
 
-/* Text a person typed, such as a name, written into HTML. */
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-/* The link in a reset email the `sendEmail` hook is given. The hook's
-   message is an HTML string that no email build reads, so a link with no
-   `appUrl` option starts with the app's own URL here. */
-function absoluteResetUrl(token: string): string {
-  const url = resetUrl(token);
-
-  return url.startsWith("/") ? `${getAppUrl().replace(/\/+$/, "")}${url}` : url;
-}
-
-/* The reset email for the `sendEmail` hook, with the words of the
-   `reset-email` template. */
-function resetMessage(user: User, reset: NewReset): PasswordEmail {
-  const url = absoluteResetUrl(reset.token);
-  const minutes = passwordOptions().resetExpiresMinutes;
-
-  const html = [
-    `<h1>${RESET_SUBJECT}</h1>`,
-    `<p>${escapeHtml(resetGreeting(user.name))}</p>`,
-    `<p>${resetHow(minutes)}</p>`,
-    `<p><a class="button" href="${escapeHtml(url)}">${RESET_ACTION}</a></p>`,
-    `<p>${RESET_IGNORE}</p>`,
-  ].join("\n");
-
-  const text = [
-    RESET_SUBJECT,
-    resetGreeting(user.name),
-    resetHow(minutes),
-    `${RESET_ACTION}: ${url}`,
-    RESET_IGNORE,
-  ].join("\n\n");
+/* Makes a reset link for a user and returns what its email says. */
+function newResetEmail(user: User): ResetEmailData {
+  const reset = addReset(user.id);
 
   return {
     to: user.email,
+    name: user.name,
     subject: RESET_SUBJECT,
-    html,
-    text,
+    url: resetUrl(reset.token),
+    minutes: authPasswordOptions().resetExpiresMinutes,
     userId: user.id,
     resetId: reset.id,
   };
 }
 
 /**
- * Makes a reset link and emails it, when the address is an active user. For
- * any other address it does nothing. The email goes through the app's
- * `sendEmail` hook when one was passed, and through Elements' `email()`
- * otherwise. SendResetJob calls it. A failed send throws, so the job runs
- * again and sends a new link.
+ * Makes a reset link for a user and returns the data of its email, which
+ * `<ResetBody>` draws. An app calls it to send a reset email of its own
+ * accord, such as for a user an owner has just added. Throws a
+ * NotFoundError for an id that is not a user.
  *
  * @server
  */
-export function sendResetEmail(address: string): void {
+export function resetEmailData(userId: string): ResetEmailData {
+  const user = findUser(userId);
+
+  if (!user) {
+    throw new NotFoundError("No user has this id.");
+  }
+
+  return newResetEmail(user);
+}
+
+/**
+ * Makes a reset link and gives the data of its email to the app's
+ * `onResetRequested` hook, when the address is an active user. For any
+ * other address it does nothing. The link and the hook are one `db.tx()`,
+ * so a hook that throws removes the link. SendResetJob calls it, and the
+ * throw runs the job again, which makes a new link.
+ *
+ * @server
+ */
+export function deliverReset(address: string): void {
   const user = findUserByEmail(address);
 
   if (!user || user.disabledAt) {
     return;
   }
 
-  const reset = addReset(user.id);
-
-  if (hasSendEmail()) {
-    sendEmail(resetMessage(user, reset));
-
-    return;
-  }
-
-  email({
-    to: user.email,
-    subject: RESET_SUBJECT,
-    body: new ResetEmail({
-      name: user.name,
-      url: resetUrl(reset.token),
-      minutes: passwordOptions().resetExpiresMinutes,
-    }),
+  db.tx(() => {
+    reportResetRequested(newResetEmail(user));
   });
 }

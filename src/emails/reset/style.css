@@ -1,0 +1,11 @@
+/* Mail programs resolve no CSS variables and no layers, so an email uses
+   written values and plain rules. */
+.auth-password-reset .auth-password-reset-button {
+  display: inline-block;
+  padding: 12px 20px;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}

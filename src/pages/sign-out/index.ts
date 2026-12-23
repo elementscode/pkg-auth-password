@@ -1,6 +1,6 @@
 import { Request, Response, redirect } from "@elements/app";
-import { signOut } from "@elements/identity";
-import { passwordOptions } from "../../configure";
+import { signOut } from "@elements/auth";
+import { authPasswordOptions } from "../../configure";
 
 /**
  * Signs the current user out and sends the browser to the sign-in page. The
@@ -8,5 +8,5 @@ import { passwordOptions } from "../../configure";
  */
 export default function load(req: Request, res: Response): void {
   signOut();
-  redirect(`${passwordOptions().path}/sign-in`);
+  redirect(`${authPasswordOptions().path}/sign-in`);
 }

@@ -1,5 +1,5 @@
 import { Request, Response } from "@elements/app";
-import { passwordOptions } from "../../configure";
+import { authPasswordOptions } from "../../configure";
 import { resetIsValid } from "../../services";
 
 /** What the page a reset link opens shows. */
@@ -26,7 +26,7 @@ export default function load(req: Request, res: Response): ResetData {
 
   return {
     title: "Choose a New Password",
-    path: passwordOptions().path,
+    path: authPasswordOptions().path,
     token,
     valid: resetIsValid(token),
   };

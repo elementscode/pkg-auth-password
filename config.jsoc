@@ -1,10 +1,10 @@
 {
-  name: "@elements/password",
+  name: "@elements/auth-password",
   version: "0.1.0",
   package: {
     peerDependencies: {
       "@elements/app": ">=0.34.0",
-      "@elements/identity": ">=0.1.0",
+      "@elements/auth": ">=0.1.0",
       "@elements/ui": ">=0.29.0",
     },
     local: ["@elements/*"],
@@ -23,19 +23,13 @@
         browser: "./src/models.ts",
         default: "./src/models.ts",
       },
-      "./templates/*": "./src/templates/*/index.ehtml",
       "./pages/*": "./src/pages/*/index.ts",
       "./pages/*/template": "./src/pages/*/template.ehtml",
+      "./emails/*/template": "./src/emails/*/template.ehtml",
     },
   },
-  // Tests render the reset email to the log. Nothing is sent from here.
-  email: {
-    live: false,
-    from: "dev@example.com",
-  },
-
   database: {
-    name: "password",
+    name: "authpassword",
     host: env("DB_HOST", "127.0.0.1"),
     port: env("DB_PORT", 5433),
     user: env("DB_USER", "postgres"),

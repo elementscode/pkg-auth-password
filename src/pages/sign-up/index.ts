@@ -1,6 +1,6 @@
 import { Request, Response, redirect } from "@elements/app";
-import { currentUser, identityOptions } from "@elements/identity";
-import { passwordOptions } from "../../configure";
+import { currentUser, authOptions } from "@elements/auth";
+import { authPasswordOptions } from "../../configure";
 import { canSignUp } from "../../services";
 import { pageQuery } from "../query";
 
@@ -24,19 +24,19 @@ export interface SignUpData {
 
 /**
  * Loads the sign-up page. The page is public, so it calls no `authorize`. A
- * person who is already signed in is sent on to identity's `afterSignIn`
+ * person who is already signed in is sent on to auth's `afterSignIn`
  * path.
  */
 export default function load(req: Request, res: Response): SignUpData {
   if (currentUser()) {
-    redirect(identityOptions().afterSignIn);
+    redirect(authOptions().afterSignIn);
   }
 
   return {
     title: "Create an Account",
-    path: passwordOptions().path,
+    path: authPasswordOptions().path,
     open: canSignUp(),
-    askName: passwordOptions().signUpName,
+    askName: authPasswordOptions().signUpName,
     query: pageQuery(req),
   };
 }

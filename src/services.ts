@@ -7,13 +7,13 @@ import {
   findUserByEmail,
   hasUsers,
   hashToken,
-  identityOptions,
+  authOptions,
   isEmail,
   newToken,
   normalizeEmail,
   signIn,
-} from "@elements/identity";
-import { afterPassword, passwordOptions, reportSignUp } from "./configure";
+} from "@elements/auth";
+import { NO_RESET_HOOK, afterPassword, authPasswordOptions, hasResetHook, reportSignUp } from "./configure";
 import { hashPassword, verifyHash } from "./hash";
 import { SendResetJob } from "./jobs/send-reset";
 import {
@@ -94,8 +94,8 @@ function lockAttempts(address: string): void {
 }
 
 /*
- * Counts a wrong password for an email. The rule is identity's Postgres
- * function identity.countFailure, which two-factor calls too: a count older
+ * Counts a wrong password for an email. The rule is auth's Postgres
+ * function auth.countFailure, which two-factor calls too: a count older
  * than LOCK_MINUTES starts again at one, the count that reaches
  * MAX_FAILED_ATTEMPTS locks the email for LOCK_MINUTES and starts again at
  * zero, and a lock that has not ended stays as it is.
@@ -121,7 +121,7 @@ function recordFailure(address: string): void {
         select
           f.nextFailedCount,
           f.nextLockedUntil
-        from identity.countFailure(
+        from auth.countFailure(
           a.failedCount,
           a.lastFailedAt,
           a.lockedUntil,
@@ -213,7 +213,7 @@ export function verifyPassword(email: string, password: string): User | undefine
  * @server
  */
 export function canSignUp(): boolean {
-  return passwordOptions().signUp === "open" || !hasUsers();
+  return authPasswordOptions().signUp === "open" || !hasUsers();
 }
 
 /**
@@ -228,7 +228,7 @@ export function canSignUp(): boolean {
  */
 export function signUp(form: SignUpForm): User {
   validate(form, (form, errors) => {
-    if (passwordOptions().signUpName && form.name.trim() === "") {
+    if (authPasswordOptions().signUpName && form.name.trim() === "") {
       errors.add("name", "Enter your name.");
     }
 
@@ -247,7 +247,7 @@ export function signUp(form: SignUpForm): User {
 
     const first = !hasUsers();
 
-    if (!first && passwordOptions().signUp !== "open") {
+    if (!first && authPasswordOptions().signUp !== "open") {
       throw new ForbiddenError("Sign-up is closed.");
     }
 
@@ -258,7 +258,7 @@ export function signUp(form: SignUpForm): User {
     const user = createUser({
       email: form.email,
       name: form.name,
-      roles: first ? passwordOptions().firstUserRoles : [],
+      roles: first ? authPasswordOptions().firstUserRoles : [],
     });
 
     setPassword(user.id, form.password);
@@ -283,7 +283,7 @@ function finishSignIn(user: User): string {
 
   signIn(user.id);
 
-  return identityOptions().afterSignIn;
+  return authOptions().afterSignIn;
 }
 
 /**
@@ -332,7 +332,7 @@ export function submitSignUp(form: SignUpForm): string {
   const signedIn = currentUser();
 
   if (signedIn && signedIn.email === normalizeEmail(form.email)) {
-    return identityOptions().afterSignIn;
+    return authOptions().afterSignIn;
   }
 
   return finishSignIn(signUp(form));
@@ -355,14 +355,20 @@ export function submitReset(form: ResetForm): string {
 /**
  * Asks for a reset link to be emailed to an address. It schedules a
  * SendResetJob and does nothing else: it does not look the address up. The
- * job emails a link when the address is an active user. The work done here
- * is the same for every address, and it returns nothing and throws nothing,
- * so the caller cannot tell whether the email exists, by the answer or by
- * how long the answer takes.
+ * job makes a link when the address is an active user, and the app's
+ * `onResetRequested` hook emails it. The work done here is the same for
+ * every address, and so is the answer, so the caller cannot tell whether
+ * the email exists, by the answer or by how long the answer takes. With no
+ * `onResetRequested` hook it throws for every address, because no email
+ * could be sent.
  *
  * @server
  */
 export function requestReset(address: string): void {
+  if (!hasResetHook()) {
+    throw new Error(NO_RESET_HOOK);
+  }
+
   new SendResetJob({ email: normalizeEmail(address) }).schedule();
 }
 

@@ -2,6 +2,8 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
+import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
 import { MIN_PASSWORD_LENGTH, ResetForm } from "../../models";
 import { chooseNewPassword } from "../../rpc";
@@ -17,8 +19,8 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
   data: ResetData,
   private state: FormState<ResetForm> = newFormState({ token: data.token, password: "" }),
 )>
-  <section class="password-view stack is-lg">
-    <h1>Choose a new password</h1>
+  <section class="auth-password-view stack is-lg">
+    <PageHeader title={data.title} />
 
     <Alert e:if={!data.valid && !state.done}
            variant="warning"
@@ -31,21 +33,25 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form e:if={data.valid && !state.done} class="stack is-md" onsubmit={() => submitForm(state, () => chooseNewPassword(state.form), true)}>
-      <Field label="New password"
-             description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
-             errors={state.errors.password ?? []}
-             required>
-        <PasswordInput name="password"
-                       value={state.form.password}
-                       autocomplete="new-password"
-                       minlength={MIN_PASSWORD_LENGTH} />
-      </Field>
+    <form e:if={data.valid && !state.done} onsubmit={() => submitForm(state, () => chooseNewPassword(state.form), true)}>
+      <FormSection>
+        <Field label="New password"
+               description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+               errors={state.errors.password ?? []}
+               required>
+          <PasswordInput name="password"
+                         value={state.form.password}
+                         autocomplete="new-password"
+                         minlength={MIN_PASSWORD_LENGTH} />
+        </Field>
+      </FormSection>
 
-      <Button type="submit" variant="primary" block loading={state.busy}>Save password</Button>
+      <FormFooter>
+        <Button type="submit" variant="primary" block loading={state.busy}>Save password</Button>
+      </FormFooter>
     </form>
 
-    <p class="password-view-links">
+    <p class="auth-password-view-links">
       <a href={`${data.path}/sign-in`}>Sign in</a>
       <a e:if={!data.valid} href={`${data.path}/forgot`}>Ask for a new link</a>
     </p>

@@ -1,13 +1,15 @@
+@layer reset, tokens, base, components, templates, utilities, overrides;
+
 /* Rules go in the templates layer, so an app's overrides layer restyles
    them without editing the package. Only @elements/ui tokens are used. */
 @layer templates {
-  .password-view {
+  .auth-password-view {
     inline-size: 100%;
     max-inline-size: var(--container-md);
     margin-inline: auto;
   }
 
-  .password-view-links {
+  .auth-password-view-links {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;

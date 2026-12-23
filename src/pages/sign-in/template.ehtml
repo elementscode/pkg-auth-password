@@ -2,7 +2,9 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
+import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
 import { SignInForm } from "../../models";
 import { signInWithPassword } from "../../rpc";
@@ -22,35 +24,39 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
   data: SignInData,
   private state: FormState<SignInForm> = newFormState({ email: data.email, password: data.password }),
 )>
-  <section class="password-view stack is-lg">
-    <h1>Sign in</h1>
+  <section class="auth-password-view stack is-lg">
+    <PageHeader title={data.title} />
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form class="stack is-md" onsubmit={() => submitForm(state, () => signInWithPassword(state.form))}>
-      <Field label="Email" errors={state.errors.email ?? []} required>
-        <Input type="email"
-               name="email"
-               value={state.form.email}
-               inputmode="email"
-               autocomplete="username"
-               autocapitalize="none"
-               spellcheck="false"
-               autofocus />
-      </Field>
+    <form onsubmit={() => submitForm(state, () => signInWithPassword(state.form))}>
+      <FormSection>
+        <Field label="Email" errors={state.errors.email ?? []} required>
+          <Input type="email"
+                 name="email"
+                 value={state.form.email}
+                 inputmode="email"
+                 autocomplete="username"
+                 autocapitalize="none"
+                 spellcheck="false"
+                 autofocus />
+        </Field>
 
-      <Field label="Password" errors={state.errors.password ?? []} required>
-        <PasswordInput name="password"
-                       value={state.form.password}
-                       autocomplete="current-password" />
-      </Field>
+        <Field label="Password" errors={state.errors.password ?? []} required>
+          <PasswordInput name="password"
+                         value={state.form.password}
+                         autocomplete="current-password" />
+        </Field>
+      </FormSection>
 
-      <Button type="submit" variant="primary" block loading={state.busy}>Sign in</Button>
+      <FormFooter>
+        <Button type="submit" variant="primary" block loading={state.busy}>Sign in</Button>
 
-      <slot name="note"/>
+        <slot name="note"/>
+      </FormFooter>
     </form>
 
-    <p class="password-view-links">
+    <p class="auth-password-view-links">
       <a href={`${data.path}/forgot`}>Forgot your password?</a>
       <a e:if={data.canSignUp} href={`${data.path}/sign-up${data.query}`}>Create an account</a>
     </p>

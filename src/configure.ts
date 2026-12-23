@@ -1,9 +1,10 @@
-import type { User } from "@elements/identity";
+import type { User } from "@elements/auth";
+import type { ResetEmailData } from "./models";
 
 /**
- * Plain values from the app's config.jsoc, passed as `config.password`.
+ * Plain values from the app's config.jsoc, passed as `config.authPassword`.
  */
-export interface PasswordOptions {
+export interface AuthPasswordOptions {
   /** The path the app routes the pages under. Links in the pages start with it. */
   path?: string;
 
@@ -40,13 +41,13 @@ export interface PasswordOptions {
  * Functions the app passes to the package. A name starting with `on` is an
  * event the package reports. `afterPassword` is a function the app supplies.
  */
-export interface PasswordHooks {
+export interface AuthPasswordHooks {
   /**
    * Called after a correct password, before anyone is signed in. When it
    * returns a URL, the package does not sign the user in and sends the
    * browser to that URL, where another step, such as a two-factor code,
    * finishes the sign in. When it returns nothing, the package signs the
-   * user in and sends the browser to identity's `afterSignIn` option.
+   * user in and sends the browser to auth's `afterSignIn` option.
    */
   afterPassword?: (user: User) => string | undefined | Promise<string | undefined>;
 
@@ -57,41 +58,17 @@ export interface PasswordHooks {
   onSignUp?: (user: User) => unknown;
 
   /**
-   * Sends the reset email, in place of Elements' `email()`. An app that
-   * sends its mail through a function of its own passes one that sends this
-   * message through it, so the reset email is recorded and laid out as
-   * every other message of the app. It is called in the job worker. A throw
-   * runs the job again, with a new link. With no `sendEmail` passed, the
-   * package sends its own `reset-email` template.
+   * Called when a reset link was made for a user, with what the reset email
+   * says: who it goes to, the link, and the id of the reset. The app sends
+   * its own `@email` template from it, with the package's `<ResetBody>`
+   * inside. It is called in the job worker, inside the `db.tx()` that made
+   * the link. A throw removes the link and runs the job again, which makes
+   * a new one. The forgot-password form needs this hook.
    */
-  sendEmail?: (message: PasswordEmail) => unknown;
+  onResetRequested?: (data: ResetEmailData) => unknown;
 }
 
-/** The reset email as the `sendEmail` hook is given it. */
-export interface PasswordEmail {
-  /** The user's email address. */
-  to: string;
-
-  /** One line. */
-  subject: string;
-
-  /** The content, with no `<html>` or `<body>`. The link is absolute, and the user's name is escaped. */
-  html: string;
-
-  /** The same content as plain text. */
-  text: string;
-
-  /** The id of the user in `identity.users`. */
-  userId: string;
-
-  /**
-   * The id of the reset's row in `password.resets`. Each link has its own,
-   * so an app that must send a message once keys the send on it.
-   */
-  resetId: string;
-}
-
-const DEFAULTS: Required<PasswordOptions> = {
+const DEFAULTS: Required<AuthPasswordOptions> = {
   path: "/account",
   signUp: "closed",
   signUpName: true,
@@ -100,9 +77,9 @@ const DEFAULTS: Required<PasswordOptions> = {
   appUrl: "",
 };
 
-let options: Required<PasswordOptions> = DEFAULTS;
+let options: Required<AuthPasswordOptions> = DEFAULTS;
 
-let hooks: PasswordHooks = {};
+let hooks: AuthPasswordHooks = {};
 
 /**
  * Sets the package's options and hooks. Call it in the app's setup/packages.ts, which the web
@@ -110,11 +87,11 @@ let hooks: PasswordHooks = {};
  *
  * @server
  */
-export function configure(opts?: PasswordOptions, fns?: PasswordHooks): void {
+export function configure(opts?: AuthPasswordOptions, fns?: AuthPasswordHooks): void {
   const next = { ...DEFAULTS, ...opts };
 
   if (next.signUp !== "open" && next.signUp !== "closed") {
-    throw new Error(`@elements/password: the signUp option is "open" or "closed", not "${next.signUp}".`);
+    throw new Error(`@elements/auth-password: the signUp option is "open" or "closed", not "${next.signUp}".`);
   }
 
   options = next;
@@ -122,7 +99,7 @@ export function configure(opts?: PasswordOptions, fns?: PasswordHooks): void {
 }
 
 /** @server */
-export function passwordOptions(): Required<PasswordOptions> {
+export function authPasswordOptions(): Required<AuthPasswordOptions> {
   return options;
 }
 
@@ -141,7 +118,7 @@ export function passwordOptions(): Required<PasswordOptions> {
  * @redirect to=afterPasswordAsync
  */
 export function afterPassword(user: User): string | undefined {
-  throw new Error("@elements/password: afterPassword() is called through afterPasswordAsync().");
+  throw new Error("@elements/auth-password: afterPassword() is called through afterPasswordAsync().");
 }
 
 /** @server */
@@ -160,7 +137,7 @@ export async function afterPasswordAsync(user: User): Promise<string | undefined
  * @redirect to=reportSignUpAsync
  */
 export function reportSignUp(user: User): void {
-  throw new Error("@elements/password: reportSignUp() is called through reportSignUpAsync().");
+  throw new Error("@elements/auth-password: reportSignUp() is called through reportSignUpAsync().");
 }
 
 /** @server */
@@ -170,30 +147,34 @@ export async function reportSignUpAsync(user: User): Promise<void> {
   }
 }
 
+/** What a function says when the app passed no `onResetRequested` hook. */
+export const NO_RESET_HOOK =
+  "@elements/auth-password: pass an onResetRequested function to authPassword.configure() to send the reset email.";
+
 /**
- * True when the app passed a `sendEmail` hook.
+ * True when the app passed an `onResetRequested` hook.
  *
  * @server
  */
-export function hasSendEmail(): boolean {
-  return hooks.sendEmail !== undefined;
+export function hasResetHook(): boolean {
+  return hooks.onResetRequested !== undefined;
 }
 
 /**
- * Gives a message to the app's `sendEmail` hook.
+ * Calls the app's `onResetRequested` hook with the data of a reset email.
  *
  * @server
- * @redirect to=sendEmailAsync
+ * @redirect to=reportResetRequestedAsync
  */
-export function sendEmail(message: PasswordEmail): void {
-  throw new Error("@elements/password: sendEmail() is called through sendEmailAsync().");
+export function reportResetRequested(data: ResetEmailData): void {
+  throw new Error("@elements/auth-password: reportResetRequested() is called through reportResetRequestedAsync().");
 }
 
 /** @server */
-export async function sendEmailAsync(message: PasswordEmail): Promise<void> {
-  if (!hooks.sendEmail) {
-    throw new Error("@elements/password: no sendEmail function was passed to password.configure().");
+export async function reportResetRequestedAsync(data: ResetEmailData): Promise<void> {
+  if (!hooks.onResetRequested) {
+    throw new Error(NO_RESET_HOOK);
   }
 
-  await hooks.sendEmail(message);
+  await hooks.onResetRequested(data);
 }

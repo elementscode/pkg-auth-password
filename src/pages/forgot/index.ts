@@ -1,5 +1,5 @@
 import { Request, Response } from "@elements/app";
-import { passwordOptions } from "../../configure";
+import { authPasswordOptions } from "../../configure";
 
 /** What the forgot-password page shows. */
 export interface ForgotData {
@@ -14,6 +14,6 @@ export interface ForgotData {
 export default function load(req: Request, res: Response): ForgotData {
   return {
     title: "Reset Your Password",
-    path: passwordOptions().path,
+    path: authPasswordOptions().path,
   };
 }

@@ -1,13 +1,13 @@
 -- create password
 --
--- Passwords for the users of @elements/identity, in their own schema.
+-- Passwords for the users of @elements/auth, in their own schema.
 -- password.passwords holds one hash per user. password.resets holds the
 -- links sent by email to choose a new password. password.attempts counts the
 -- wrong passwords typed for an email, to slow down guessing.
 --
 -- Every statement can run twice without error. The tables are in the password
--- schema. The names outside it are identity.users, which a password belongs
--- to, and identity.countFailure, the one definition of the lock rule, which
+-- schema. The names outside it are auth.users, which a password belongs
+-- to, and auth.countFailure, the one definition of the lock rule, which
 -- the package calls when it counts a wrong password.
 
 create schema if not exists password;
@@ -23,7 +23,7 @@ end;
 $$;
 
 create table if not exists password.passwords (
-  userId uuid primary key references identity.users (id) on delete cascade,
+  userId uuid primary key references auth.users (id) on delete cascade,
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
 
@@ -41,7 +41,7 @@ create table if not exists password.resets (
   updatedAt timestamptz not null default now(),
 
   -- A link belongs to its user, and goes when the user does.
-  userId uuid not null references identity.users (id) on delete cascade,
+  userId uuid not null references auth.users (id) on delete cascade,
 
   -- The SHA-256 of the token in the emailed link. The token is not stored.
   tokenHash text not null unique check (tokenHash <> ''),

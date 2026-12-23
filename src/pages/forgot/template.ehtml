@@ -2,7 +2,9 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
+import { PageHeader } from "@elements/ui/page-header";
 import { ForgotForm } from "../../models";
 import { sendReset } from "../../rpc";
 import type { ForgotData } from "./index";
@@ -17,8 +19,8 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
   data: ForgotData,
   private state: FormState<ForgotForm> = newFormState({ email: "" }),
 )>
-  <section class="password-view stack is-lg">
-    <h1>Reset your password</h1>
+  <section class="auth-password-view stack is-lg">
+    <PageHeader title={data.title} />
 
     <Alert e:if={state.done}
            variant="success"
@@ -27,20 +29,24 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form class="stack is-md" onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
-      <Field label="Email" errors={state.errors.email ?? []} required>
-        <Input type="email"
-               name="email"
-               value={state.form.email}
-               autocomplete="email"
-               autocapitalize="none"
-               spellcheck="false" />
-      </Field>
+    <form onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
+      <FormSection>
+        <Field label="Email" errors={state.errors.email ?? []} required>
+          <Input type="email"
+                 name="email"
+                 value={state.form.email}
+                 autocomplete="email"
+                 autocapitalize="none"
+                 spellcheck="false" />
+        </Field>
+      </FormSection>
 
-      <Button type="submit" variant="primary" block loading={state.busy}>Email me a link</Button>
+      <FormFooter>
+        <Button type="submit" variant="primary" block loading={state.busy}>Email me a link</Button>
+      </FormFooter>
     </form>
 
-    <p class="password-view-links">
+    <p class="auth-password-view-links">
       <a href={`${data.path}/sign-in`}>Back to sign in</a>
     </p>
   </section>

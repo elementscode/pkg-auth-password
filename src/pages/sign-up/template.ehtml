@@ -2,7 +2,9 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field, FieldError } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
+import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
 import { EMAIL_TAKEN, MIN_PASSWORD_LENGTH, SignUpForm } from "../../models";
 import { signUpWithPassword } from "../../rpc";
@@ -44,54 +46,58 @@ function onEmailInput(state: FormState<SignUpForm>): void {
   data: SignUpData,
   private state: FormState<SignUpForm> = newFormState({ email: "", name: "", password: "" }),
 )>
-  <section class="password-view stack is-lg">
-    <h1>Create an account</h1>
+  <section class="auth-password-view stack is-lg">
+    <PageHeader title={data.title} />
 
     <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form e:if={data.open} class="stack is-md" onsubmit={() => submitForm(state, () => signUpWithPassword(state.form))}>
-      <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
-        <Input name="name"
-               value={state.form.name}
-               autocomplete="name"
-               autofocus />
-      </Field>
+    <form e:if={data.open} onsubmit={() => submitForm(state, () => signUpWithPassword(state.form))}>
+      <FormSection>
+        <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
+          <Input name="name"
+                 value={state.form.name}
+                 autocomplete="name"
+                 autofocus />
+        </Field>
 
-      <Field label="Email" errors={emailErrors(state)} invalid={emailTaken(state)} required>
-        <Input type="email"
-               name="email"
-               value={state.form.email}
-               inputmode="email"
-               autocomplete="email"
-               autocapitalize="none"
-               spellcheck="false"
-               autofocus={!data.askName}
-               oninput={() => onEmailInput(state)} />
-        <div slot="error">
-          <FieldError e:if={emailTaken(state)} match="always">
-            {EMAIL_TAKEN} <a href={`${data.path}/sign-in${data.query}`}>Sign in</a>
-          </FieldError>
-        </div>
-      </Field>
+        <Field label="Email" errors={emailErrors(state)} invalid={emailTaken(state)} required>
+          <Input type="email"
+                 name="email"
+                 value={state.form.email}
+                 inputmode="email"
+                 autocomplete="email"
+                 autocapitalize="none"
+                 spellcheck="false"
+                 autofocus={!data.askName}
+                 oninput={() => onEmailInput(state)} />
+          <div slot="error">
+            <FieldError e:if={emailTaken(state)} match="always">
+              {EMAIL_TAKEN} <a href={`${data.path}/sign-in${data.query}`}>Sign in</a>
+            </FieldError>
+          </div>
+        </Field>
 
-      <Field label="Password"
-             description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
-             errors={state.errors.password ?? []}
-             required>
-        <PasswordInput name="password"
-                       value={state.form.password}
-                       autocomplete="new-password"
-                       minlength={MIN_PASSWORD_LENGTH} />
-      </Field>
+        <Field label="Password"
+               description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+               errors={state.errors.password ?? []}
+               required>
+          <PasswordInput name="password"
+                         value={state.form.password}
+                         autocomplete="new-password"
+                         minlength={MIN_PASSWORD_LENGTH} />
+        </Field>
+      </FormSection>
 
-      <Button type="submit" variant="primary" block loading={state.busy}>Create account</Button>
+      <FormFooter>
+        <Button type="submit" variant="primary" block loading={state.busy}>Create account</Button>
 
-      <slot name="note"/>
+        <slot name="note"/>
+      </FormFooter>
     </form>
 
-    <p class="password-view-links">
+    <p class="auth-password-view-links">
       <a href={`${data.path}/sign-in${data.query}`}>Have an account? Sign in</a>
     </p>
   </section>

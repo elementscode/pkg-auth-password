@@ -13,6 +13,36 @@ export const LOCK_MINUTES = 15;
  */
 export const EMAIL_TAKEN = "This email already has an account.";
 
+/**
+ * What one reset email says. The `onResetRequested` hook is given it, the
+ * app passes it to its own `@email` template, and `<ResetBody>` draws it.
+ */
+export interface ResetEmailData {
+  /** The user's email address, which the email is sent to. */
+  to: string;
+
+  /** The user's name. */
+  name: string;
+
+  /** The subject of the email, which `<ResetBody>` also draws as its heading. */
+  subject: string;
+
+  /** The link that opens the page to choose a new password. It is absolute. */
+  url: string;
+
+  /** How many minutes the link works for. */
+  minutes: number;
+
+  /** The id of the user in `auth.users`. */
+  userId: string;
+
+  /**
+   * The id of the reset's row in `password.resets`. Each link has its own,
+   * so an app that must send a message once keys the send on it.
+   */
+  resetId: string;
+}
+
 /** The values of the sign-in form. */
 export interface SignInForm {
   email: string;
