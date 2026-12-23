@@ -5,7 +5,7 @@ for the users of `@elements/auth`. Auth is a peer dependency.
 
 ## Integration
 
-The examples are copied from the reference app `apps/services`, except where
+The examples are copied from the scaffold `apps/services`, except where
 a line says otherwise. `apps/services` also installs `@elements/email`, which
 sends the reset email, and `@elements/auth-two-factor`.
 
@@ -18,7 +18,7 @@ elements install @elements/auth-password
 `elements install` also installs the peer dependency `@elements/auth` when
 the app does not have it.
 
-### Config
+### Config Keys
 
 The package reads one section of the app's `config.jsoc`. Every key has a
 default, so the section works in development as written here.
@@ -74,7 +74,7 @@ authPassword.configure(config.authPassword as AuthPasswordOptions, {
 
 Each page with a form is a page of the app, which holds `<html>` and the
 app's layout. This is the reset page of `apps/services`. `shellFor`, `Shell`,
-`AuthLayout` and the favicon are files of that app. The sign-in, sign-up and
+`AuthLayout` and the favicon are files of that scaffold. The sign-in, sign-up and
 forgot pages are written the same way with `sign-in`, `SignIn` and
 `SignInData`, `sign-up`, `SignUp` and `SignUpData`, and `forgot`, `Forgot`
 and `ForgotData`.
@@ -204,7 +204,7 @@ import { Layout } from "@elements/email/emails/layout/template";
 ```
 
 `onSignUp` is called after an account is created, in the same `db.tx()`, and
-a throw removes the account. No reference app passes it. This example gives
+a throw removes the account. No scaffold passes it. This example gives
 every new account the `client` role. It is compiled and run by the package's
 test `src/readme.test.ts`:
 
