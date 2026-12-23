@@ -7,20 +7,7 @@ import { PasswordInput } from "@elements/ui/password-input";
 import { SignInForm } from "../../models";
 import { signInWithPassword } from "../../rpc";
 import type { SignInData } from "./index";
-import { FormState, newFormState, showError } from "../../templates/form";
-
-/* On success the server's answer carries a redirect, so the form stays busy. */
-function onSubmit(state: FormState<SignInForm>): void {
-  state.busy = true;
-
-  try {
-    signInWithPassword(state.form);
-    state.errors = {};
-    state.message = "";
-  } catch (err) {
-    showError(state, err);
-  }
-}
+import { FormState, newFormState, submitForm } from "../../templates/form";
 
 /**
  * The whole content of the sign-in page: the email and password form, its
@@ -38,7 +25,7 @@ function onSubmit(state: FormState<SignInForm>): void {
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form class="stack is-md" onsubmit={() => onSubmit(state)}>
+    <form class="stack is-md" onsubmit={() => submitForm(state, () => signInWithPassword(state.form))}>
       <Field label="Email" errors={state.errors.email ?? []} required>
         <Input type="email"
                name="email"

@@ -6,21 +6,7 @@ import { Input } from "@elements/ui/input";
 import { ForgotForm } from "../../models";
 import { sendReset } from "../../rpc";
 import type { ForgotData } from "./index";
-import { FormState, newFormState, showError } from "../../templates/form";
-
-function onSubmit(state: FormState<ForgotForm>): void {
-  state.busy = true;
-
-  try {
-    sendReset(state.form);
-    state.errors = {};
-    state.message = "";
-    state.done = true;
-    state.busy = false;
-  } catch (err) {
-    showError(state, err);
-  }
-}
+import { FormState, newFormState, submitForm } from "../../templates/form";
 
 /**
  * The whole content of the forgot-password page: a form that takes an email
@@ -41,7 +27,7 @@ function onSubmit(state: FormState<ForgotForm>): void {
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form class="stack is-md" onsubmit={() => onSubmit(state)}>
+    <form class="stack is-md" onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
       <Field label="Email" errors={state.errors.email ?? []} required>
         <Input type="email"
                name="email"

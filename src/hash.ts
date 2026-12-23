@@ -2,7 +2,7 @@
 // payroll entry in elements/notes/2026-12-22-package-system-issues.md), so
 // crypto is imported by its plain name. Every function here has the @server
 // build tag. Change this back to "#crypto" when the redirect resolves.
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "#crypto";
+import { randomBytes, scrypt, timingSafeEqual } from "#crypto";
 
 /*
  * scrypt parameters for a new password. They are written into each hash, so
@@ -88,23 +88,4 @@ export function verifyHash(password: string, hash: string): boolean {
   const key = deriveKey(password, salt, cost, blockSize, parallel, expected.length);
 
   return timingSafeEqual(key, expected);
-}
-
-/**
- * A new random token for a link, 32 bytes as URL-safe text.
- *
- * @server
- */
-export function newToken(): string {
-  return randomBytes(32).toString("base64url");
-}
-
-/**
- * The SHA-256 of a token, which is what the database keeps. The token is
- * 256 random bits, so a plain hash is enough.
- *
- * @server
- */
-export function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
 }

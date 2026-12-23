@@ -47,8 +47,8 @@ create table if not exists password.resets (
   tokenHash text not null unique check (tokenHash <> ''),
   expiresAt timestamptz not null,
 
-  -- Set when the link was used, or replaced by a newer one. Null while the
-  -- link can still be used.
+  -- Set when the link was used, or when another link of the user was used.
+  -- Null while the link can still be used.
   usedAt timestamptz,
 
   constraint resetsExpiresAfterCreated check (expiresAt > createdAt),

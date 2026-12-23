@@ -6,21 +6,7 @@ import { PasswordInput } from "@elements/ui/password-input";
 import { MIN_PASSWORD_LENGTH, ResetForm } from "../../models";
 import { chooseNewPassword } from "../../rpc";
 import type { ResetData } from "./index";
-import { FormState, newFormState, showError } from "../../templates/form";
-
-function onSubmit(state: FormState<ResetForm>): void {
-  state.busy = true;
-
-  try {
-    chooseNewPassword(state.form);
-    state.errors = {};
-    state.message = "";
-    state.done = true;
-    state.busy = false;
-  } catch (err) {
-    showError(state, err);
-  }
-}
+import { FormState, newFormState, submitForm } from "../../templates/form";
 
 /**
  * The whole content of the page a reset link opens: a form that takes the
@@ -45,7 +31,7 @@ function onSubmit(state: FormState<ResetForm>): void {
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form e:if={data.valid && !state.done} class="stack is-md" onsubmit={() => onSubmit(state)}>
+    <form e:if={data.valid && !state.done} class="stack is-md" onsubmit={() => submitForm(state, () => chooseNewPassword(state.form), true)}>
       <Field label="New password"
              description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
              errors={state.errors.password ?? []}

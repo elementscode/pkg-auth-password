@@ -17,8 +17,8 @@ No column holds a fixed set of values, so the package has no enum type.
 
 A password is hashed with Node's `crypto.scrypt` (N 32768, r 8, p 1) and a
 random 16 byte salt for each password, and compared in constant time. The
-minimum length is 10. A reset token is 32 random bytes, and the table keeps
-its SHA-256. No password or token is written to a log by the package. With
+minimum length is 10. A reset token is 32 random bytes from identity's
+`newToken`, and the table keeps its SHA-256 from identity's `hashToken`. No password or token is written to a log by the package. With
 `email.live` false, Elements writes the reset email, link included, to the
 development log.
 
@@ -49,15 +49,14 @@ configure(opts?: PasswordOptions, hooks?: PasswordHooks): void
 | `path` | `string` | `"/account"` | The path the app routes the pages under. Links in the pages start with it. |
 | `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
 | `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
-| `afterSignIn` | `string` | `"/"` | Where the browser goes after sign in. |
 | `resetExpiresMinutes` | `number` | `60` | How long a reset link works. |
 | `appUrl` | `string` | `""` | The base URL of the link in the reset email. When empty, the email build uses the app's URL for the active environment. |
 
 | Hook | Type | Meaning |
 |---|---|---|
-| `afterPassword` | `(user: User) => string \| undefined \| Promise<string \| undefined>` | Called after a correct password, before anyone is signed in. When it returns a URL, the package does not sign the user in and redirects to that URL. When it returns nothing, the package calls `identity.signIn(user.id)` and redirects to `afterSignIn`. |
+| `afterPassword` | `(user: User) => string \| undefined \| Promise<string \| undefined>` | Called after a correct password, before anyone is signed in. When it returns a URL, the package does not sign the user in and redirects to that URL. When it returns nothing, the package calls `identity.signIn(user.id)` and redirects to the `afterSignIn` option of `@elements/identity`. |
 | `onSignUp` | `(user: User) => unknown` | Called after an account is created, in the same `db.tx()`. A throw removes the account. |
-| `sendEmail` | `(message: PasswordEmail) => unknown` | Sends the reset email, in place of Elements' `email()`. An app that installs `@elements/email` passes `email.send`. With no `sendEmail`, the package sends its own `reset-email` template. |
+| `sendEmail` | `(message: PasswordEmail) => unknown` | Sends the reset email, in place of Elements' `email()`. It is called in the job worker. A throw fails the job, and the job runs again with a new link. With no `sendEmail`, the package sends its own `reset-email` template. |
 
 A hook may query the database. The package awaits each hook.
 
@@ -72,9 +71,9 @@ All have the `@server` build tag. Import them from `@elements/password`.
 | `isLocked(email): boolean` | True while the email is locked. |
 | `signUp({ email, name, password }): User` | Creates a user with a password. Throws `ForbiddenError` when sign-up is closed and a user exists. Signs nobody in. |
 | `canSignUp(): boolean` | True when `signUp` takes a new account. |
-| `requestReset(email): void` | Emails a reset link when the email is an active user. Returns nothing and throws nothing either way. |
+| `requestReset(email): void` | Schedules a `SendResetJob` for the address and does nothing else. The job emails a reset link when the address is an active user. The request does the same work for every address, so neither its answer nor the time it takes says whether the email exists. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
-| `resetPassword(token, password): User` | Sets the new password. A token works once. Clears the lock and ends every session of the user. Signs nobody in. The reset form then continues as a sign in does: it signs the person in on that device, or sends them to the second step when `afterPassword` returns a URL. |
+| `resetPassword(token, password): User` | Sets the new password. A token works once. The user's other unused links stop working. Clears the lock and ends every session of the user. Signs nobody in. The reset form then continues as a sign in does: it signs the person in on that device, or sends them to the second step when `afterPassword` returns a URL. |
 | `submitSignIn(form): string` | What the sign-in form does. Returns the URL the browser goes to next. |
 | `submitSignUp(form): string` | What the sign-up form does. Returns the URL the browser goes to next. |
 | `submitForgot(form): void` | What the forgot form does. |
@@ -82,7 +81,22 @@ All have the `@server` build tag. Import them from `@elements/password`.
 The reset email is the template `@elements/password/templates/reset-email`,
 with the attributes `name`, `url` and `minutes`.
 
-With a `sendEmail` hook, `requestReset` gives the hook the same email as a
+The words of the email are in `src/templates/reset-email/words.ts`. The
+template and the message for the `sendEmail` hook are both built from them.
+
+## The reset email is sent by a job
+
+`requestReset` schedules `SendResetJob`, in `src/jobs/send-reset.ts`, with
+the address. The job worker runs it. The job looks the address up, makes a
+link for an active user and sends the email. For any other address the job
+does nothing. An app needs no code for the job: the build finds the class.
+
+A link works once, for `resetExpiresMinutes`. A second request makes a
+second link, and the first link still works. A request typed by another
+person for the same email therefore does not stop the link the user is about
+to open. When a link is used, the user's other links stop working.
+
+With a `sendEmail` hook, the job gives the hook the email as a
 `PasswordEmail` and does not call `email()`:
 
 | Field | Value |
@@ -91,24 +105,31 @@ With a `sendEmail` hook, `requestReset` gives the hook the same email as a
 | `subject` | `Reset your password` |
 | `html` | The heading, the greeting, the sentence about the link, the link with the class `button`, and the sentence for a person who did not ask. It has no `<html>` or `<body>`, and the user's name is escaped. |
 | `text` | The same sentences and the link as plain text. |
-| `kind` | `"transactional"` |
 | `userId` | The id of the user in `identity.users`. |
-| `idempotencyKey` | `password-reset:` and the id of the row in `password.resets`. |
+| `resetId` | The id of the row in `password.resets`. Each link has its own. |
 
 The link in `html` and `text` is absolute: it starts with the `appUrl` option,
-or with `getAppUrl()` when `appUrl` is empty. `PasswordEmail` is declared in
-this package, so the package does not import `@elements/email`. The app
-connects the two in `setup/packages.ts`:
+or with `getAppUrl()` when `appUrl` is empty. The app passes a function that
+sends the message through its own mail function, in `setup/packages.ts`:
 
 ```ts setup/packages.ts
-import * as email from "@elements/email";
 import * as password from "@elements/password";
+import { sendMail } from "#app/shared/mail";
 
-password.configure(config.password, { sendEmail: email.send });
+password.configure(config.password, {
+  sendEmail: (message) => sendMail({
+    to: message.to,
+    subject: message.subject,
+    html: message.html,
+    text: message.text,
+    userId: message.userId,
+    key: `password-reset:${message.resetId}`,
+  }),
+});
 ```
 
-A hook that throws is logged without the token or the address, and
-`requestReset` returns as it does for an unknown email.
+`sendMail` stands for the app's function. One that must send a message once
+keys the send on `resetId`, as the example does.
 
 ## Pages and templates
 
@@ -123,8 +144,8 @@ Every page is public, so no `load` calls `authorize`.
 
 | Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
 |---|---|---|---|---|
-| `pages/sign-in` | `<SignIn>` | `SignInData` | `<path>/sign-in` | Redirects a signed-in user to `afterSignIn`. |
-| `pages/sign-up` | `<SignUp>` | `SignUpData` | `<path>/sign-up` | Redirects a signed-in user to `afterSignIn`. |
+| `pages/sign-in` | `<SignIn>` | `SignInData` | `<path>/sign-in` | Redirects a signed-in user to identity's `afterSignIn`. |
+| `pages/sign-up` | `<SignUp>` | `SignUpData` | `<path>/sign-up` | Redirects a signed-in user to identity's `afterSignIn`. |
 | `pages/forgot` | `<Forgot>` | `ForgotData` | `<path>/forgot` | Nothing. |
 | `pages/reset` | `<Reset>` | `ResetData` | `<path>/reset/:token` | Whether the token in `req.params.token` can still be used. |
 | `pages/sign-out` | none | none | `<path>/sign-out` | Signs the user out and redirects to `<path>/sign-in`. |
@@ -222,9 +243,11 @@ password: {
   path: "/account",
   signUp: "closed",
   firstUserRoles: ["owner"],
-  afterSignIn: "/",
 },
 ```
+
+Where a person goes after signing in is the `afterSignIn` option of
+`@elements/identity`, in the `identity` section.
 
 The options have precise types. A value from `config.jsoc` is typed as a
 plain string, so the app casts at the call, and `configure` checks the value

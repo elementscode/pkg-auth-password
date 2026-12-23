@@ -7,20 +7,7 @@ import { PasswordInput } from "@elements/ui/password-input";
 import { MIN_PASSWORD_LENGTH, SignUpForm } from "../../models";
 import { signUpWithPassword } from "../../rpc";
 import type { SignUpData } from "./index";
-import { FormState, newFormState, showError } from "../../templates/form";
-
-/* On success the server's answer carries a redirect, so the form stays busy. */
-function onSubmit(state: FormState<SignUpForm>): void {
-  state.busy = true;
-
-  try {
-    signUpWithPassword(state.form);
-    state.errors = {};
-    state.message = "";
-  } catch (err) {
-    showError(state, err);
-  }
-}
+import { FormState, newFormState, submitForm } from "../../templates/form";
 
 /**
  * The whole content of the sign-up page: the name, email and password form
@@ -38,7 +25,7 @@ function onSubmit(state: FormState<SignUpForm>): void {
 
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
-    <form e:if={data.open} class="stack is-md" onsubmit={() => onSubmit(state)}>
+    <form e:if={data.open} class="stack is-md" onsubmit={() => submitForm(state, () => signUpWithPassword(state.form))}>
       <Field label="Name" errors={state.errors.name ?? []} required>
         <Input name="name"
                value={state.form.name}

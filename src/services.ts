@@ -1,18 +1,21 @@
+import { ForbiddenError, NotFoundError, ValidationError, db, session, validate } from "@elements/app";
 import {
-  ForbiddenError,
-  NotFoundError,
-  ValidationError,
-  db,
-  email,
-  getAppUrl,
-  session,
-  validate,
-} from "@elements/app";
-import { User, createUser, findUser, findUserByEmail, isEmail, listUsers, normalizeEmail, signIn } from "@elements/identity";
-import { PasswordEmail, afterPassword, hasSendEmail, passwordOptions, reportSignUp, sendEmail } from "./configure";
-import { hashPassword, hashToken, newToken, verifyHash } from "./hash";
+  User,
+  createUser,
+  findUser,
+  findUserByEmail,
+  hasUsers,
+  hashToken,
+  identityOptions,
+  isEmail,
+  newToken,
+  normalizeEmail,
+  signIn,
+} from "@elements/identity";
+import { afterPassword, passwordOptions, reportSignUp } from "./configure";
+import { hashPassword, verifyHash } from "./hash";
+import { SendResetJob } from "./jobs/send-reset";
 import { ResetForm, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_PASSWORD_LENGTH, ForgotForm, SignInForm, SignUpForm } from "./models";
-import ResetEmail from "./templates/reset-email";
 
 /* An email address is at most 254 characters. Longer text is never counted. */
 const MAX_EMAIL_LENGTH = 254;
@@ -200,7 +203,7 @@ export function verifyPassword(email: string, password: string): User | undefine
  * @server
  */
 export function canSignUp(): boolean {
-  return passwordOptions().signUp === "open" || listUsers().length === 0;
+  return passwordOptions().signUp === "open" || !hasUsers();
 }
 
 /**
@@ -230,7 +233,7 @@ export function signUp(form: SignUpForm): User {
     // One sign-up at a time, so two people cannot both be the first user.
     db.query`select pg_advisory_xact_lock(hashtext('password.signUp'))`;
 
-    const first = listUsers().length === 0;
+    const first = !hasUsers();
 
     if (!first && passwordOptions().signUp !== "open") {
       throw new ForbiddenError("Sign-up is closed.");
@@ -264,7 +267,7 @@ function finishSignIn(user: User): string {
 
   signIn(user.id);
 
-  return passwordOptions().afterSignIn;
+  return identityOptions().afterSignIn;
 }
 
 /**
@@ -323,158 +326,18 @@ export function submitReset(form: ResetForm): string {
   return finishSignIn(resetPassword(form.token, form.password));
 }
 
-/* A reset that was just made: the id of its row, and the token of its link. */
-interface NewReset {
-  id: string;
-  token: string;
-}
-
-/* Stores a reset for a user and returns it with its token. Earlier unused
-   tokens of the user stop working. Only the hash of the token is stored. */
-function addReset(userId: string): NewReset {
-  const token = newToken();
-
-  return db.tx(() => {
-    db.query`
-      update password.resets
-      set usedAt = now()
-      where userId = ${userId}
-        and usedAt is null
-    `;
-
-    const added = db.query<{ id: string }>`
-      insert into password.resets (
-        userId,
-        tokenHash,
-        expiresAt
-      ) values (
-        ${userId},
-        ${hashToken(token)},
-        now() + ${passwordOptions().resetExpiresMinutes}::int * interval '1 minute'
-      )
-      returning id
-    `.firstOrThrow();
-
-    return { id: added.id, token };
-  });
-}
-
 /**
- * Makes a reset link token for a user and returns it. Earlier unused tokens
- * of the user stop working. Only the hash of the token is stored.
- *
- * @server
- */
-export function createReset(userId: string): string {
-  return addReset(userId).token;
-}
-
-/**
- * The link in a reset email. It starts with the `appUrl` option. When that
- * is empty the link is root-relative, and the email build puts the app's
- * own URL in front of it.
- *
- * @server
- */
-export function resetUrl(token: string): string {
-  const options = passwordOptions();
-
-  return `${options.appUrl.replace(/\/+$/, "")}${options.path}/reset/${token}`;
-}
-
-const RESET_SUBJECT = "Reset your password";
-
-/* Text a person typed, such as a name, written into HTML. */
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-/* The link in a reset email the `sendEmail` hook is given. The hook's
-   message is an HTML string that no email build reads, so a link with no
-   `appUrl` option starts with the app's own URL here. */
-function absoluteResetUrl(token: string): string {
-  const url = resetUrl(token);
-
-  return url.startsWith("/") ? `${getAppUrl().replace(/\/+$/, "")}${url}` : url;
-}
-
-/* The reset email for the `sendEmail` hook, with the words of the
-   `reset-email` template. The key names the reset's row, so a reset is
-   sent once however many times the hook is given it. */
-function resetMessage(user: User, reset: NewReset): PasswordEmail {
-  const url = absoluteResetUrl(reset.token);
-  const minutes = passwordOptions().resetExpiresMinutes;
-  const how = `Use this link to choose a new password. It works once, for the next ${minutes} minutes.`;
-  const ignore = "If you did not ask for this, ignore this email. Your password stays the same.";
-
-  const html = [
-    `<h1>${RESET_SUBJECT}</h1>`,
-    `<p>Hello ${escapeHtml(user.name)},</p>`,
-    `<p>${how}</p>`,
-    `<p><a class="button" href="${escapeHtml(url)}">Choose a new password</a></p>`,
-    `<p>${ignore}</p>`,
-  ].join("\n");
-
-  const text = [
-    RESET_SUBJECT,
-    `Hello ${user.name},`,
-    how,
-    `Choose a new password: ${url}`,
-    ignore,
-  ].join("\n\n");
-
-  return {
-    to: user.email,
-    subject: RESET_SUBJECT,
-    html,
-    text,
-    kind: "transactional",
-    userId: user.id,
-    idempotencyKey: `password-reset:${reset.id}`,
-  };
-}
-
-/**
- * Emails a link to choose a new password, when the email is an active user.
- * The email goes through the app's `sendEmail` hook when one was passed,
- * and through Elements' `email()` otherwise. It returns nothing and throws
- * nothing either way, so the caller cannot tell whether the email exists.
+ * Asks for a reset link to be emailed to an address. It schedules a
+ * SendResetJob and does nothing else: it does not look the address up. The
+ * job emails a link when the address is an active user. The work done here
+ * is the same for every address, and it returns nothing and throws nothing,
+ * so the caller cannot tell whether the email exists, by the answer or by
+ * how long the answer takes.
  *
  * @server
  */
 export function requestReset(address: string): void {
-  const user = findUserByEmail(address);
-
-  if (!user || user.disabledAt) {
-    return;
-  }
-
-  const reset = addReset(user.id);
-
-  try {
-    if (hasSendEmail()) {
-      sendEmail(resetMessage(user, reset));
-    }
-    else {
-      email({
-        to: user.email,
-        subject: RESET_SUBJECT,
-        body: new ResetEmail({
-          name: user.name,
-          url: resetUrl(reset.token),
-          minutes: passwordOptions().resetExpiresMinutes,
-        }),
-      });
-    }
-  } catch (err) {
-    // The log gets the reason, never the token or the address.
-    console.error("@elements/password: the reset email was not sent.", err instanceof Error ? err.message : "");
-  }
+  new SendResetJob({ email: normalizeEmail(address) }).schedule();
 }
 
 /**
@@ -510,9 +373,9 @@ export function resetIsValid(token: string): boolean {
 
 /**
  * Sets a new password with the token from a reset email, and returns the
- * user. A token works once and until it expires. The user's lock is cleared
- * and their sessions on every device are ended. It does not sign the user
- * in.
+ * user. A token works once and until it expires. The user's other unused
+ * links stop working, their lock is cleared and their sessions on every
+ * device are ended. It does not sign the user in.
  *
  * @server
  */
@@ -536,6 +399,14 @@ export function resetPassword(token: string, password: string): User {
     if (!user || user.disabledAt) {
       throw new ValidationError("This link is not valid or has expired. Ask for a new one.");
     }
+
+    // Every other link sent to the user stops working with this one.
+    db.query`
+      update password.resets
+      set usedAt = now()
+      where userId = ${user.id}
+        and usedAt is null
+    `;
 
     setPassword(user.id, password);
     clearFailures(user.email);

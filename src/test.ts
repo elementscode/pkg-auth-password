@@ -1,7 +1,9 @@
 import { ForbiddenError, Request, Response, ValidationError, db, equal, session, test, throws } from "@elements/app";
-import { User, createUser, currentUser, findUser, signIn } from "@elements/identity";
+import * as identity from "@elements/identity";
+import { User, createUser, currentUser, findUser, hashToken, signIn } from "@elements/identity";
 import { PasswordEmail, PasswordOptions, configure } from "./configure";
-import { hashPassword, hashToken, verifyHash } from "./hash";
+import { hashPassword, verifyHash } from "./hash";
+import { SendResetJob } from "./jobs/send-reset";
 import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from "./models";
 import loadReset from "./pages/reset";
 import { Reset } from "./pages/reset/template";
@@ -11,12 +13,10 @@ import loadSignUp from "./pages/sign-up";
 import { SignUp } from "./pages/sign-up/template";
 import {
   canSignUp,
-  createReset,
   isLocked,
   requestReset,
   resetIsValid,
   resetPassword,
-  resetUrl,
   setPassword,
   signUp,
   submitReset,
@@ -24,7 +24,9 @@ import {
   submitSignUp,
   verifyPassword,
 } from "./services";
+import { createReset, resetUrl, sendResetEmail } from "./resets";
 import ResetEmail from "./templates/reset-email";
+import { submitForm, newFormState } from "./templates/form";
 
 const GOOD = "correct horse battery";
 const OTHER = "another long password";
@@ -59,6 +61,15 @@ function resetLink(text: string): { url: string; token: string } {
   }
 
   return { url: found[1], token: found[2] };
+}
+
+/* How many SendResetJob rows are scheduled for an address. */
+function scheduledResets(email: string): number {
+  return db.query<{ n: number }>`
+    select count(*)::int as n
+    from elements.jobs
+    where fields->>'email' = ${email}
+  `.firstOrThrow().n;
 }
 
 /* The id of the reset row a token belongs to. */
@@ -275,15 +286,37 @@ test("password", () => {
     equal(verifyPassword(email, GOOD), undefined);
   });
 
-  test("requestReset answers the same for a user and for an unknown email, and makes a link only for the user", () => {
+  test("requestReset schedules one job for a user and one for an unknown email, and looks neither up", () => {
     const user = makeUser("dennis");
+    const unknown = uniqueEmail("unknown");
 
-    equal(requestReset(user.email), undefined);
-    equal(requestReset(uniqueEmail("unknown")), undefined);
-    equal(resetCount(user.id), 1);
+    equal(requestReset(user.email.toUpperCase()), undefined);
+    equal(requestReset(unknown), undefined);
+
+    equal(scheduledResets(user.email), 1);
+    equal(scheduledResets(unknown), 1);
+    equal(resetCount(user.id), 0, "the link is made by the job, not by the request");
   });
 
-  test("with a sendEmail hook, the reset email goes through it with the link, the words and a key for each reset", () => {
+  test("SendResetJob makes a link for an active user, and none for an unknown email or a disabled user", () => {
+    const user = makeUser("dennis");
+    const disabled = makeUser("disabled");
+
+    db.query`
+      update identity.users
+      set disabledAt = now()
+      where id = ${disabled.id}
+    `;
+
+    new SendResetJob({ email: user.email }).run();
+    new SendResetJob({ email: uniqueEmail("unknown") }).run();
+    new SendResetJob({ email: disabled.email }).run();
+
+    equal(resetCount(user.id), 1);
+    equal(resetCount(disabled.id), 0);
+  });
+
+  test("with a sendEmail hook, the reset email goes through it with the link, the words and the id of each reset", () => {
     const sent: PasswordEmail[] = [];
 
     // The hook answers late, as one that writes to the database does.
@@ -297,17 +330,17 @@ test("password", () => {
 
     const user = createUser({ email: uniqueEmail("grace"), name: "Grace <Hopper>" });
 
-    equal(requestReset(user.email), undefined);
-    equal(requestReset(uniqueEmail("unknown")), undefined);
-    equal(requestReset(user.email), undefined);
+    sendResetEmail(user.email);
+    sendResetEmail(uniqueEmail("unknown"));
+    sendResetEmail(user.email);
 
     equal(sent.length, 2);
 
     const [first, second] = sent;
 
+    equal(Object.keys(first).sort(), ["html", "resetId", "subject", "text", "to", "userId"]);
     equal(first.to, user.email);
     equal(first.subject, "Reset your password");
-    equal(first.kind, "transactional");
     equal(first.userId, user.id);
 
     const firstLink = resetLink(first.text);
@@ -325,19 +358,42 @@ test("password", () => {
       equal(body.includes("If you did not ask for this, ignore this email. Your password stays the same."), true);
     }
 
-    // The second reset replaced the first, and each has the key of its own row.
-    equal(resetIsValid(firstLink.token), false);
+    // A second link does not stop the first, and each message has the id of its own row.
+    equal(resetIsValid(firstLink.token), true);
     equal(resetIsValid(secondLink.token), true);
-    equal(first.idempotencyKey, `password-reset:${resetIdOf(firstLink.token)}`);
-    equal(second.idempotencyKey, `password-reset:${resetIdOf(secondLink.token)}`);
-    equal(first.idempotencyKey === second.idempotencyKey, false);
+    equal(first.resetId, resetIdOf(firstLink.token));
+    equal(second.resetId, resetIdOf(secondLink.token));
+    equal(first.resetId === second.resetId, false);
 
     // With no hook the package sends its own email again, and the hook is not called.
     configure();
 
-    equal(requestReset(user.email), undefined);
+    sendResetEmail(user.email);
     equal(sent.length, 2);
     equal(resetCount(user.id), 3);
+  });
+
+  test("the package's own reset email has the words the sendEmail hook is given", () => {
+    const sent: PasswordEmail[] = [];
+
+    configure({}, {
+      sendEmail: (message) => {
+        sent.push(message);
+      },
+    });
+
+    const user = makeUser("ada");
+
+    sendResetEmail(user.email);
+    configure();
+
+    const own = new ResetEmail({ name: user.name, url: "https://app.example.test/reset", minutes: 60 }).toText();
+
+    for (const line of sent[0].text.split("\n\n")) {
+      if (!line.startsWith("Choose a new password:")) {
+        equal(own.includes(line), true, line);
+      }
+    }
   });
 
   test("with a sendEmail hook and no appUrl, the link starts with the app's own URL", () => {
@@ -351,13 +407,13 @@ test("password", () => {
 
     const user = makeUser("katherine");
 
-    requestReset(user.email);
+    sendResetEmail(user.email);
     configure();
 
     equal(/^https?:\/\/[^/]+\/account\/reset\//.test(resetLink(sent[0].text).url), true);
   });
 
-  test("a sendEmail hook that fails after a wait leaves requestReset answering as it does for an unknown email", () => {
+  test("a sendEmail hook that fails after a wait fails the job, so the job runs again", async () => {
     configure({}, {
       sendEmail: async () => {
         await Promise.resolve();
@@ -367,11 +423,17 @@ test("password", () => {
     });
 
     const user = makeUser("margaret");
+    let message = "";
 
-    equal(requestReset(user.email), undefined);
-    equal(resetCount(user.id), 1);
+    try {
+      await new SendResetJob({ email: user.email }).run();
+    } catch (err) {
+      message = (err as Error).message;
+    }
 
     configure();
+
+    equal(message, "the mail server is down");
   });
 
   test("the reset email holds the link, and the link starts with appUrl", () => {
@@ -488,9 +550,25 @@ test("password", () => {
     equal(after, { failedCount: 0, minutes: LOCK_MINUTES });
   });
 
-  test("resetPassword refuses an expired token, an unknown token, and a token replaced by a newer one", () => {
+  test("a newer link does not stop an older one, and using one link stops the user's other links", () => {
+    const user = makeUser("alan");
+    const other = makeUser("other");
+    const older = createReset(user.id);
+    const newer = createReset(user.id);
+    const others = createReset(other.id);
+
+    equal(resetIsValid(older), true);
+    equal(resetIsValid(newer), true);
+
+    resetPassword(older, OTHER);
+
+    equal(resetIsValid(newer), false);
+    equal(throws(() => resetPassword(newer, GOOD)) instanceof ValidationError, true);
+    equal(resetIsValid(others), true, "another user's link still works");
+  });
+
+  test("resetPassword refuses an expired token and an unknown token", () => {
     const user = makeUser("edsger");
-    const replaced = createReset(user.id);
     const expired = createReset(user.id);
 
     db.query`
@@ -501,7 +579,6 @@ test("password", () => {
       where tokenHash = ${hashToken(expired)}
     `;
 
-    throws(() => resetPassword(replaced, OTHER));
     throws(() => resetPassword(expired, OTHER));
     throws(() => resetPassword("no such token", OTHER));
 
@@ -533,11 +610,13 @@ test("password", () => {
     const user = makeUser("frances");
     const token = createReset(user.id);
 
-    configure({ afterSignIn: "/home" }, { afterPassword: () => undefined });
+    identity.configure({ afterSignIn: "/home" });
+    configure({}, { afterPassword: () => undefined });
 
     const next = submitReset({ token, password: OTHER });
 
     configure();
+    identity.configure();
 
     equal(next, "/home");
     equal(currentUser()?.id, user.id);
@@ -562,11 +641,13 @@ test("password", () => {
   test("submitSignIn signs the user in when afterPassword returns nothing", () => {
     const user = makeUser("john");
 
-    configure({ afterSignIn: "/home" }, { afterPassword: () => undefined });
+    identity.configure({ afterSignIn: "/home" });
+    configure({}, { afterPassword: () => undefined });
 
     const next = submitSignIn({ email: user.email, password: GOOD });
 
     configure();
+    identity.configure();
 
     equal(next, "/home");
     equal(currentUser()?.id, user.id);
@@ -651,5 +732,25 @@ test("password", () => {
     equal(closed.includes("<form"), false);
     equal(expired.includes("not valid or has expired"), true);
     equal(expired.includes("<form"), false);
+  });
+
+  test("submitForm leaves a form that redirects busy, marks a form that stays done, and shows a thrown error", async () => {
+    const redirects = newFormState({ email: "" });
+    const stays = newFormState({ email: "" });
+    const refused = newFormState({ email: "" });
+
+    await submitForm(redirects, async () => {});
+    await submitForm(stays, async () => {}, true);
+
+    await submitForm(refused, async () => {
+      await Promise.resolve();
+
+      throw new ValidationError({ email: ["Enter a valid email address."] });
+    }, true);
+
+    equal({ busy: redirects.busy, done: redirects.done }, { busy: true, done: false });
+    equal({ busy: stays.busy, done: stays.done }, { busy: false, done: true });
+    equal({ busy: refused.busy, done: refused.done }, { busy: false, done: false });
+    equal(refused.errors, { email: ["Enter a valid email address."] });
   });
 });

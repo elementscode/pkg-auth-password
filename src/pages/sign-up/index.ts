@@ -1,5 +1,5 @@
 import { Request, Response, redirect } from "@elements/app";
-import { currentUser } from "@elements/identity";
+import { currentUser, identityOptions } from "@elements/identity";
 import { passwordOptions } from "../../configure";
 import { canSignUp } from "../../services";
 
@@ -17,11 +17,12 @@ export interface SignUpData {
 
 /**
  * Loads the sign-up page. The page is public, so it calls no `authorize`. A
- * person who is already signed in is sent on to the `afterSignIn` path.
+ * person who is already signed in is sent on to identity's `afterSignIn`
+ * path.
  */
 export default function load(req: Request, res: Response): SignUpData {
   if (currentUser()) {
-    redirect(passwordOptions().afterSignIn);
+    redirect(identityOptions().afterSignIn);
   }
 
   return {

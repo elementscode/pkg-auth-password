@@ -18,9 +18,6 @@ export interface PasswordOptions {
   /** The roles given to the first user who signs up. */
   firstUserRoles?: string[];
 
-  /** Where a person is sent after signing in. */
-  afterSignIn?: string;
-
   /** How long the link in a reset email works. */
   resetExpiresMinutes?: number;
 
@@ -42,7 +39,7 @@ export interface PasswordHooks {
    * returns a URL, the package does not sign the user in and sends the
    * browser to that URL, where another step, such as a two-factor code,
    * finishes the sign in. When it returns nothing, the package signs the
-   * user in and sends the browser to `afterSignIn`.
+   * user in and sends the browser to identity's `afterSignIn` option.
    */
   afterPassword?: (user: User) => string | undefined | Promise<string | undefined>;
 
@@ -54,18 +51,16 @@ export interface PasswordHooks {
 
   /**
    * Sends the reset email, in place of Elements' `email()`. An app that
-   * installs @elements/email passes `email.send`, and the reset email is
-   * then recorded and laid out as every other message of the app. With no
-   * `sendEmail` passed, the package sends its own `reset-email` template.
+   * sends its mail through a function of its own passes one that sends this
+   * message through it, so the reset email is recorded and laid out as
+   * every other message of the app. It is called in the job worker. A throw
+   * runs the job again, with a new link. With no `sendEmail` passed, the
+   * package sends its own `reset-email` template.
    */
   sendEmail?: (message: PasswordEmail) => unknown;
 }
 
-/**
- * The reset email as the `sendEmail` hook is given it. The fields are the
- * ones `send` of @elements/email takes, declared here because the package
- * does not import that one.
- */
+/** The reset email as the `sendEmail` hook is given it. */
 export interface PasswordEmail {
   /** The user's email address. */
   to: string;
@@ -79,21 +74,20 @@ export interface PasswordEmail {
   /** The same content as plain text. */
   text: string;
 
-  /** A reset email is one the person asked for. */
-  kind: "transactional";
-
   /** The id of the user in `identity.users`. */
   userId: string;
 
-  /** "password-reset:" and the id of the reset's row, so a reset is sent once. */
-  idempotencyKey: string;
+  /**
+   * The id of the reset's row in `password.resets`. Each link has its own,
+   * so an app that must send a message once keys the send on it.
+   */
+  resetId: string;
 }
 
 const DEFAULTS: Required<PasswordOptions> = {
   path: "/account",
   signUp: "closed",
   firstUserRoles: [],
-  afterSignIn: "/",
   resetExpiresMinutes: 60,
   appUrl: "",
 };
