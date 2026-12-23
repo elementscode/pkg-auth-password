@@ -3,7 +3,7 @@
 Sign in with an email and a password, sign up, and a reset link by email,
 for the users of `@elements/auth`. Auth is a peer dependency.
 
-## Add to an App
+## Integration
 
 The examples are copied from the reference app `apps/services`, except where
 a line says otherwise. `apps/services` also installs `@elements/email`, which
@@ -18,7 +18,7 @@ elements install @elements/auth-password
 `elements install` also installs the peer dependency `@elements/auth` when
 the app does not have it.
 
-### Config Keys
+### Config
 
 The package reads one section of the app's `config.jsoc`. Every key has a
 default, so the section works in development as written here.
@@ -39,7 +39,7 @@ no user exists, and `"open"` lets anyone create an account. The page a person
 is sent to after signing in is the `afterSignIn` key of the `auth` section,
 which `@elements/auth` reads.
 
-### The `configure` Call
+### Setup
 
 The call goes in `setup/packages.ts`. `signUp` is typed `"open" | "closed"`
 and a value from `config.jsoc` is typed `string`, so the app casts the
@@ -70,7 +70,7 @@ authPassword.configure(config.authPassword as AuthPasswordOptions, {
 });
 ```
 
-### Routes and Menu Entries
+### Routes
 
 Each page with a form is a page of the app, which holds `<html>` and the
 app's layout. This is the reset page of `apps/services`. `shellFor`, `Shell`,
@@ -150,6 +150,8 @@ app.route("/account/sign-up", signUp);
 
 A person opens every one of these pages before signing in, so the app's
 middleware lets the five paths through without a session.
+
+### Menu
 
 The package has no page for the menu. The app's layout links to sign out
 under the name of the signed-in person:
@@ -251,7 +253,7 @@ fifth wrong one locks the email, and no password after it is checked until
 the lock ends. Call `verifyPassword` outside a `db.tx()` that is rolled back
 for a wrong password, because the rollback would undo the count.
 
-## configure
+## Configuration
 
 ```ts
 configure(opts?: AuthPasswordOptions, hooks?: AuthPasswordHooks): void
@@ -274,7 +276,7 @@ configure(opts?: AuthPasswordOptions, hooks?: AuthPasswordHooks): void
 
 A hook may query the database. The package awaits each hook.
 
-## Functions
+## API
 
 All have the `@server` build tag. Import them from `@elements/auth-password`.
 
@@ -293,7 +295,7 @@ All have the `@server` build tag. Import them from `@elements/auth-password`.
 | `submitSignUp(form): string` | What the sign-up form does. Returns the URL the browser goes to next. |
 | `submitForgot(form): void` | What the forgot form does. |
 
-## The reset email
+## Emails
 
 The app sends the reset email. The package makes the link, gives the app the
 data of the email, and exports the content of the email as a template.
@@ -336,10 +338,10 @@ person who did not ask. It has no `<html>`. The link has the class
 `auth-password-reset-button`, which the template's own stylesheet styles.
 
 The app writes the `@email` template, with its own layout around
-`<ResetBody>`, and sends it from the `onResetRequested` hook. "Add to an App"
+`<ResetBody>`, and sends it from the `onResetRequested` hook. "Integration"
 at the top of this page has both files.
 
-## Pages and templates
+## Pages
 
 The package has no `<html>` page and no router. Each page is a folder with a
 `load` function and a template, and the app routes it from a page of its own.
@@ -399,7 +401,7 @@ account and returns the URL a sign in leads to.
 opens. `load` returns both as `""`. An app sets them from a development-only
 config value before it renders, so a local sign in is ready to submit.
 
-## The forms' rpc functions
+## Forms
 
 `signInWithPassword(form)`, `signUpWithPassword(form)`, `sendReset(form)` and
 `chooseNewPassword(form)` are the `@rpc` functions the four forms call, and
