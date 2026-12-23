@@ -71,11 +71,21 @@ export function isLocked(email: string): boolean {
 }
 
 /*
+ * Makes the checks of one email's password run one after the other. The
+ * lock is held until the transaction of the caller ends. A row of
+ * password.attempts exists only after a failure, so the lock is a Postgres
+ * advisory lock on the email and not a lock on a row.
+ */
+function lockAttempts(address: string): void {
+  db.query`select pg_advisory_xact_lock(hashtext(${`password.attempts:${address}`}))`;
+}
+
+/*
  * Counts a wrong password for an email. The rule is identity's Postgres
  * function identity.countFailure, which two-factor calls too: a count older
- * than LOCK_MINUTES starts again at one, and the count that reaches
+ * than LOCK_MINUTES starts again at one, the count that reaches
  * MAX_FAILED_ATTEMPTS locks the email for LOCK_MINUTES and starts again at
- * zero.
+ * zero, and a lock that has not ended stays as it is.
  */
 function recordFailure(address: string): void {
   if (address.length > MAX_EMAIL_LENGTH) {
@@ -101,6 +111,7 @@ function recordFailure(address: string): void {
         from identity.countFailure(
           a.failedCount,
           a.lastFailedAt,
+          a.lockedUntil,
           ${MAX_FAILED_ATTEMPTS}::int,
           ${LOCK_MINUTES}::int
         ) f
@@ -122,47 +133,64 @@ function clearFailures(address: string): void {
  * email is locked. A wrong password is counted: MAX_FAILED_ATTEMPTS in a row
  * lock the email for LOCK_MINUTES. It does not sign anyone in.
  *
+ * The lock check, the password check and the count are one transaction
+ * that holds a lock on the email, so passwords sent for one email at the
+ * same moment are checked one after the other, and none is checked once the
+ * email is locked. A caller that calls this inside its own `db.tx()` must
+ * not throw for a wrong password inside that transaction, because the throw
+ * would undo the count.
+ *
  * @server
  */
 export function verifyPassword(email: string, password: string): User | undefined {
   const address = normalizeEmail(email);
 
+  // A locked email is answered without waiting for the lock on the email.
   if (isLocked(address)) {
     return undefined;
   }
 
-  const user = findUserByEmail(address);
-  let hash = "";
+  return db.tx(() => {
+    lockAttempts(address);
 
-  if (user) {
-    const row = db.query<{ hash: string }>`
-      select hash
-      from password.passwords
-      where userId = ${user.id}
-    `.first();
-
-    hash = row ? row.hash : "";
-  }
-
-  if (hash === "") {
-    if (placeholderHash === "") {
-      placeholderHash = hashPassword(newToken());
+    // Read again: another request may have locked the email while this one waited.
+    if (isLocked(address)) {
+      return undefined;
     }
 
-    hash = placeholderHash;
-  }
+    const user = findUserByEmail(address);
+    let hash = "";
 
-  const matches = verifyHash(password, hash);
+    if (user) {
+      const row = db.query<{ hash: string }>`
+        select hash
+        from password.passwords
+        where userId = ${user.id}
+      `.first();
 
-  if (!user || user.disabledAt || hash === placeholderHash || !matches) {
-    recordFailure(address);
+      hash = row ? row.hash : "";
+    }
 
-    return undefined;
-  }
+    if (hash === "") {
+      if (placeholderHash === "") {
+        placeholderHash = hashPassword(newToken());
+      }
 
-  clearFailures(address);
+      hash = placeholderHash;
+    }
 
-  return user;
+    const matches = verifyHash(password, hash);
+
+    if (!user || user.disabledAt || hash === placeholderHash || !matches) {
+      recordFailure(address);
+
+      return undefined;
+    }
+
+    clearFailures(address);
+
+    return user;
+  });
 }
 
 /**

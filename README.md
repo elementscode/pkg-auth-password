@@ -31,6 +31,13 @@ function `identity.countFailure`, which `@elements/identity` creates and
 `@elements/two-factor` also calls. `MAX_FAILED_ATTEMPTS` and `LOCK_MINUTES`
 are the two numbers this package passes to it.
 
+`verifyPassword` checks the lock, checks the password and counts a wrong one
+in one transaction that holds a Postgres advisory lock on the email. Passwords
+sent for one email at the same moment are checked one after the other, the
+fifth wrong one locks the email, and no password after it is checked until
+the lock ends. Call `verifyPassword` outside a `db.tx()` that is rolled back
+for a wrong password, because the rollback would undo the count.
+
 ## configure
 
 ```ts
