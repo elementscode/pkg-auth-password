@@ -788,7 +788,7 @@ test("password", () => {
     equal(expired.includes("<form"), false);
   });
 
-  test("submitForm leaves a form that redirects busy, marks a form that stays done, and shows a thrown error", async () => {
+  test("submitForm leaves a form that redirects no longer busy, marks a form that stays done, and shows a thrown error", async () => {
     const redirects = newFormState({ email: "" });
     const stays = newFormState({ email: "" });
     const refused = newFormState({ email: "" });
@@ -802,7 +802,7 @@ test("password", () => {
       throw new ValidationError({ email: ["Enter a valid email address."] });
     }, true);
 
-    equal({ busy: redirects.busy, done: redirects.done }, { busy: true, done: false });
+    equal({ busy: redirects.busy, done: redirects.done }, { busy: false, done: false });
     equal({ busy: stays.busy, done: stays.done }, { busy: false, done: true });
     equal({ busy: refused.busy, done: refused.done }, { busy: false, done: false });
     equal(refused.errors, { email: ["Enter a valid email address."] });
