@@ -1,4 +1,4 @@
-export { configure, PasswordHooks, PasswordOptions } from "./configure";
+export { configure, PasswordEmail, PasswordHooks, PasswordOptions } from "./configure";
 export * from "./models";
 export {
   canSignUp,

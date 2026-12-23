@@ -1,6 +1,6 @@
 import { ForbiddenError, Request, Response, ValidationError, db, equal, session, test, throws } from "@elements/app";
 import { User, createUser, currentUser, findUser, signIn } from "@elements/identity";
-import { PasswordOptions, configure } from "./configure";
+import { PasswordEmail, PasswordOptions, configure } from "./configure";
 import { hashPassword, hashToken, verifyHash } from "./hash";
 import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from "./models";
 import loadReset from "./pages/reset";
@@ -48,6 +48,26 @@ function resetCount(userId: string): number {
     from password.resets
     where userId = ${userId}
   `.firstOrThrow().n;
+}
+
+/* The link of a reset email's text, and the token at its end. */
+function resetLink(text: string): { url: string; token: string } {
+  const found = /Choose a new password: (\S+\/reset\/(\S+))/.exec(text);
+
+  if (!found) {
+    throw new Error("the text has no reset link");
+  }
+
+  return { url: found[1], token: found[2] };
+}
+
+/* The id of the reset row a token belongs to. */
+function resetIdOf(token: string): string {
+  return db.query<{ id: string }>`
+    select id
+    from password.resets
+    where tokenHash = ${hashToken(token)}
+  `.firstOrThrow().id;
 }
 
 test("password", () => {
@@ -261,6 +281,97 @@ test("password", () => {
     equal(requestReset(user.email), undefined);
     equal(requestReset(uniqueEmail("unknown")), undefined);
     equal(resetCount(user.id), 1);
+  });
+
+  test("with a sendEmail hook, the reset email goes through it with the link, the words and a key for each reset", () => {
+    const sent: PasswordEmail[] = [];
+
+    // The hook answers late, as one that writes to the database does.
+    configure({ appUrl: "https://app.example.test" }, {
+      sendEmail: async (message) => {
+        await Promise.resolve();
+
+        sent.push(message);
+      },
+    });
+
+    const user = createUser({ email: uniqueEmail("grace"), name: "Grace <Hopper>" });
+
+    equal(requestReset(user.email), undefined);
+    equal(requestReset(uniqueEmail("unknown")), undefined);
+    equal(requestReset(user.email), undefined);
+
+    equal(sent.length, 2);
+
+    const [first, second] = sent;
+
+    equal(first.to, user.email);
+    equal(first.subject, "Reset your password");
+    equal(first.kind, "transactional");
+    equal(first.userId, user.id);
+
+    const firstLink = resetLink(first.text);
+    const secondLink = resetLink(second.text);
+
+    equal(firstLink.url.startsWith("https://app.example.test/account/reset/"), true);
+    equal(first.html.includes(`href="${firstLink.url}"`), true);
+    equal(first.html.includes(">Choose a new password</a>"), true);
+    equal(first.html.includes("<p>Hello Grace &lt;Hopper&gt;,</p>"), true);
+    equal(first.text.includes("Hello Grace <Hopper>,"), true);
+
+    for (const body of [first.html, first.text]) {
+      equal(body.includes("Reset your password"), true);
+      equal(body.includes("Use this link to choose a new password. It works once, for the next 60 minutes."), true);
+      equal(body.includes("If you did not ask for this, ignore this email. Your password stays the same."), true);
+    }
+
+    // The second reset replaced the first, and each has the key of its own row.
+    equal(resetIsValid(firstLink.token), false);
+    equal(resetIsValid(secondLink.token), true);
+    equal(first.idempotencyKey, `password-reset:${resetIdOf(firstLink.token)}`);
+    equal(second.idempotencyKey, `password-reset:${resetIdOf(secondLink.token)}`);
+    equal(first.idempotencyKey === second.idempotencyKey, false);
+
+    // With no hook the package sends its own email again, and the hook is not called.
+    configure();
+
+    equal(requestReset(user.email), undefined);
+    equal(sent.length, 2);
+    equal(resetCount(user.id), 3);
+  });
+
+  test("with a sendEmail hook and no appUrl, the link starts with the app's own URL", () => {
+    const sent: PasswordEmail[] = [];
+
+    configure({}, {
+      sendEmail: (message) => {
+        sent.push(message);
+      },
+    });
+
+    const user = makeUser("katherine");
+
+    requestReset(user.email);
+    configure();
+
+    equal(/^https?:\/\/[^/]+\/account\/reset\//.test(resetLink(sent[0].text).url), true);
+  });
+
+  test("a sendEmail hook that fails after a wait leaves requestReset answering as it does for an unknown email", () => {
+    configure({}, {
+      sendEmail: async () => {
+        await Promise.resolve();
+
+        throw new Error("the mail server is down");
+      },
+    });
+
+    const user = makeUser("margaret");
+
+    equal(requestReset(user.email), undefined);
+    equal(resetCount(user.id), 1);
+
+    configure();
   });
 
   test("the reset email holds the link, and the link starts with appUrl", () => {

@@ -1,6 +1,15 @@
-import { ForbiddenError, NotFoundError, ValidationError, db, email, session, validate } from "@elements/app";
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+  db,
+  email,
+  getAppUrl,
+  session,
+  validate,
+} from "@elements/app";
 import { User, createUser, findUser, findUserByEmail, isEmail, listUsers, normalizeEmail, signIn } from "@elements/identity";
-import { afterPassword, passwordOptions, reportSignUp } from "./configure";
+import { PasswordEmail, afterPassword, hasSendEmail, passwordOptions, reportSignUp, sendEmail } from "./configure";
 import { hashPassword, hashToken, newToken, verifyHash } from "./hash";
 import { ResetForm, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_PASSWORD_LENGTH, ForgotForm, SignInForm, SignUpForm } from "./models";
 import ResetEmail from "./templates/reset-email";
@@ -286,16 +295,18 @@ export function submitReset(form: ResetForm): string {
   return finishSignIn(resetPassword(form.token, form.password));
 }
 
-/**
- * Makes a reset link token for a user and returns it. Earlier unused tokens
- * of the user stop working. Only the hash of the token is stored.
- *
- * @server
- */
-export function createReset(userId: string): string {
+/* A reset that was just made: the id of its row, and the token of its link. */
+interface NewReset {
+  id: string;
+  token: string;
+}
+
+/* Stores a reset for a user and returns it with its token. Earlier unused
+   tokens of the user stop working. Only the hash of the token is stored. */
+function addReset(userId: string): NewReset {
   const token = newToken();
 
-  db.tx(() => {
+  return db.tx(() => {
     db.query`
       update password.resets
       set usedAt = now()
@@ -303,7 +314,7 @@ export function createReset(userId: string): string {
         and usedAt is null
     `;
 
-    db.query`
+    const added = db.query<{ id: string }>`
       insert into password.resets (
         userId,
         tokenHash,
@@ -313,10 +324,21 @@ export function createReset(userId: string): string {
         ${hashToken(token)},
         now() + ${passwordOptions().resetExpiresMinutes}::int * interval '1 minute'
       )
-    `;
-  });
+      returning id
+    `.firstOrThrow();
 
-  return token;
+    return { id: added.id, token };
+  });
+}
+
+/**
+ * Makes a reset link token for a user and returns it. Earlier unused tokens
+ * of the user stop working. Only the hash of the token is stored.
+ *
+ * @server
+ */
+export function createReset(userId: string): string {
+  return addReset(userId).token;
 }
 
 /**
@@ -332,10 +354,68 @@ export function resetUrl(token: string): string {
   return `${options.appUrl.replace(/\/+$/, "")}${options.path}/reset/${token}`;
 }
 
+const RESET_SUBJECT = "Reset your password";
+
+/* Text a person typed, such as a name, written into HTML. */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/* The link in a reset email the `sendEmail` hook is given. The hook's
+   message is an HTML string that no email build reads, so a link with no
+   `appUrl` option starts with the app's own URL here. */
+function absoluteResetUrl(token: string): string {
+  const url = resetUrl(token);
+
+  return url.startsWith("/") ? `${getAppUrl().replace(/\/+$/, "")}${url}` : url;
+}
+
+/* The reset email for the `sendEmail` hook, with the words of the
+   `reset-email` template. The key names the reset's row, so a reset is
+   sent once however many times the hook is given it. */
+function resetMessage(user: User, reset: NewReset): PasswordEmail {
+  const url = absoluteResetUrl(reset.token);
+  const minutes = passwordOptions().resetExpiresMinutes;
+  const how = `Use this link to choose a new password. It works once, for the next ${minutes} minutes.`;
+  const ignore = "If you did not ask for this, ignore this email. Your password stays the same.";
+
+  const html = [
+    `<h1>${RESET_SUBJECT}</h1>`,
+    `<p>Hello ${escapeHtml(user.name)},</p>`,
+    `<p>${how}</p>`,
+    `<p><a class="button" href="${escapeHtml(url)}">Choose a new password</a></p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  const text = [
+    RESET_SUBJECT,
+    `Hello ${user.name},`,
+    how,
+    `Choose a new password: ${url}`,
+    ignore,
+  ].join("\n\n");
+
+  return {
+    to: user.email,
+    subject: RESET_SUBJECT,
+    html,
+    text,
+    kind: "transactional",
+    userId: user.id,
+    idempotencyKey: `password-reset:${reset.id}`,
+  };
+}
+
 /**
  * Emails a link to choose a new password, when the email is an active user.
- * It returns nothing and throws nothing either way, so the caller cannot
- * tell whether the email exists.
+ * The email goes through the app's `sendEmail` hook when one was passed,
+ * and through Elements' `email()` otherwise. It returns nothing and throws
+ * nothing either way, so the caller cannot tell whether the email exists.
  *
  * @server
  */
@@ -346,18 +426,23 @@ export function requestReset(address: string): void {
     return;
   }
 
-  const token = createReset(user.id);
+  const reset = addReset(user.id);
 
   try {
-    email({
-      to: user.email,
-      subject: "Reset your password",
-      body: new ResetEmail({
-        name: user.name,
-        url: resetUrl(token),
-        minutes: passwordOptions().resetExpiresMinutes,
-      }),
-    });
+    if (hasSendEmail()) {
+      sendEmail(resetMessage(user, reset));
+    }
+    else {
+      email({
+        to: user.email,
+        subject: RESET_SUBJECT,
+        body: new ResetEmail({
+          name: user.name,
+          url: resetUrl(reset.token),
+          minutes: passwordOptions().resetExpiresMinutes,
+        }),
+      });
+    }
   } catch (err) {
     // The log gets the reason, never the token or the address.
     console.error("@elements/password: the reset email was not sent.", err instanceof Error ? err.message : "");

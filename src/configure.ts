@@ -51,6 +51,42 @@ export interface PasswordHooks {
    * throw removes the account.
    */
   onSignUp?: (user: User) => unknown;
+
+  /**
+   * Sends the reset email, in place of Elements' `email()`. An app that
+   * installs @elements/email passes `email.send`, and the reset email is
+   * then recorded and laid out as every other message of the app. With no
+   * `sendEmail` passed, the package sends its own `reset-email` template.
+   */
+  sendEmail?: (message: PasswordEmail) => unknown;
+}
+
+/**
+ * The reset email as the `sendEmail` hook is given it. The fields are the
+ * ones `send` of @elements/email takes, declared here because the package
+ * does not import that one.
+ */
+export interface PasswordEmail {
+  /** The user's email address. */
+  to: string;
+
+  /** One line. */
+  subject: string;
+
+  /** The content, with no `<html>` or `<body>`. The link is absolute, and the user's name is escaped. */
+  html: string;
+
+  /** The same content as plain text. */
+  text: string;
+
+  /** A reset email is one the person asked for. */
+  kind: "transactional";
+
+  /** The id of the user in `identity.users`. */
+  userId: string;
+
+  /** "password-reset:" and the id of the reset's row, so a reset is sent once. */
+  idempotencyKey: string;
 }
 
 const DEFAULTS: Required<PasswordOptions> = {
@@ -130,4 +166,32 @@ export async function reportSignUpAsync(user: User): Promise<void> {
   if (hooks.onSignUp) {
     await hooks.onSignUp(user);
   }
+}
+
+/**
+ * True when the app passed a `sendEmail` hook.
+ *
+ * @server
+ */
+export function hasSendEmail(): boolean {
+  return hooks.sendEmail !== undefined;
+}
+
+/**
+ * Gives a message to the app's `sendEmail` hook.
+ *
+ * @server
+ * @redirect to=sendEmailAsync
+ */
+export function sendEmail(message: PasswordEmail): void {
+  throw new Error("@elements/password: sendEmail() is called through sendEmailAsync().");
+}
+
+/** @server */
+export async function sendEmailAsync(message: PasswordEmail): Promise<void> {
+  if (!hooks.sendEmail) {
+    throw new Error("@elements/password: no sendEmail function was passed to password.configure().");
+  }
+
+  await hooks.sendEmail(message);
 }

@@ -50,6 +50,7 @@ configure(opts?: PasswordOptions, hooks?: PasswordHooks): void
 |---|---|---|
 | `afterPassword` | `(user: User) => string \| undefined \| Promise<string \| undefined>` | Called after a correct password, before anyone is signed in. When it returns a URL, the package does not sign the user in and redirects to that URL. When it returns nothing, the package calls `identity.signIn(user.id)` and redirects to `afterSignIn`. |
 | `onSignUp` | `(user: User) => unknown` | Called after an account is created, in the same `db.tx()`. A throw removes the account. |
+| `sendEmail` | `(message: PasswordEmail) => unknown` | Sends the reset email, in place of Elements' `email()`. An app that installs `@elements/email` passes `email.send`. With no `sendEmail`, the package sends its own `reset-email` template. |
 
 A hook may query the database. The package awaits each hook.
 
@@ -73,6 +74,34 @@ All have the `@server` build tag. Import them from `@elements/password`.
 
 The reset email is the template `@elements/password/templates/reset-email`,
 with the attributes `name`, `url` and `minutes`.
+
+With a `sendEmail` hook, `requestReset` gives the hook the same email as a
+`PasswordEmail` and does not call `email()`:
+
+| Field | Value |
+|---|---|
+| `to` | The user's email address. |
+| `subject` | `Reset your password` |
+| `html` | The heading, the greeting, the sentence about the link, the link with the class `button`, and the sentence for a person who did not ask. It has no `<html>` or `<body>`, and the user's name is escaped. |
+| `text` | The same sentences and the link as plain text. |
+| `kind` | `"transactional"` |
+| `userId` | The id of the user in `identity.users`. |
+| `idempotencyKey` | `password-reset:` and the id of the row in `password.resets`. |
+
+The link in `html` and `text` is absolute: it starts with the `appUrl` option,
+or with `getAppUrl()` when `appUrl` is empty. `PasswordEmail` is declared in
+this package, so the package does not import `@elements/email`. The app
+connects the two in `setup/packages.ts`:
+
+```ts setup/packages.ts
+import * as email from "@elements/email";
+import * as password from "@elements/password";
+
+password.configure(config.password, { sendEmail: email.send });
+```
+
+A hook that throws is logged without the token or the address, and
+`requestReset` returns as it does for an unknown email.
 
 ## Pages and templates
 
