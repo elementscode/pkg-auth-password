@@ -1,5 +1,4 @@
 import "../../templates/form.css";
-import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
 import { FormFooter, FormSection } from "@elements/ui/form-section";
@@ -9,6 +8,16 @@ import { ForgotForm } from "../../models";
 import { sendReset } from "../../rpc";
 import type { ForgotData } from "./index";
 import { FormState, newFormState, submitForm } from "../../templates/form";
+
+/* What the page says once the form was accepted. The line it is written on
+   is always there, so the message moves nothing. */
+function sentText(state: FormState<ForgotForm>): string {
+  if (!state.done) {
+    return "";
+  }
+
+  return "If that email has an account, a link to choose a new password is on its way.";
+}
 
 /**
  * The whole content of the forgot-password page: a form that takes an email
@@ -41,10 +50,7 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
       </FormFooter>
     </form>
 
-    <Alert e:if={state.done}
-           variant="success"
-           role="status"
-           description="If that email has an account, a link to choose a new password is on its way." />
+    <p class="auth-password-view-status" role="status">{sentText(state)}</p>
 
     <p class="auth-password-view-links">
       <a href={`${data.path}/sign-in`}>Back to sign in</a>

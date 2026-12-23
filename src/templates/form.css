@@ -20,6 +20,15 @@
     font-size: var(--text-sm);
   }
 
+  /* What a form says once it was accepted, under the form. It holds the
+     two lines the message takes, so the message moves nothing. */
+  .auth-password-view-status {
+    min-block-size: 2lh;
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-sm);
+  }
+
   .auth-password-view-links {
     display: flex;
     flex-wrap: wrap;
