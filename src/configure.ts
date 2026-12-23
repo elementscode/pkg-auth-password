@@ -15,6 +15,13 @@ export interface PasswordOptions {
    */
   signUp?: "open" | "closed";
 
+  /**
+   * True: the sign-up form asks for a name, and signUp refuses a blank one.
+   * False: the form has an email field and a password field, and a new
+   * user's name is "" until the app sets one.
+   */
+  signUpName?: boolean;
+
   /** The roles given to the first user who signs up. */
   firstUserRoles?: string[];
 
@@ -87,6 +94,7 @@ export interface PasswordEmail {
 const DEFAULTS: Required<PasswordOptions> = {
   path: "/account",
   signUp: "closed",
+  signUpName: true,
   firstUserRoles: [],
   resetExpiresMinutes: 60,
   appUrl: "",

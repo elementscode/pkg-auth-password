@@ -1,18 +1,44 @@
 import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
-import { Field } from "@elements/ui/field";
+import { Field, FieldError } from "@elements/ui/field";
 import { Input } from "@elements/ui/input";
 import { PasswordInput } from "@elements/ui/password-input";
-import { MIN_PASSWORD_LENGTH, SignUpForm } from "../../models";
+import { EMAIL_TAKEN, MIN_PASSWORD_LENGTH, SignUpForm } from "../../models";
 import { signUpWithPassword } from "../../rpc";
 import type { SignUpData } from "./index";
 import { FormState, newFormState, submitForm } from "../../templates/form";
 
+/* True when the server answered that the email already has an account. */
+function emailTaken(state: FormState<SignUpForm>): boolean {
+  return (state.errors.email ?? []).includes(EMAIL_TAKEN);
+}
+
+/* The email field's other messages. The one for a taken email is drawn with its sign-in link. */
+function emailErrors(state: FormState<SignUpForm>): string[] {
+  return (state.errors.email ?? []).filter((message) => message !== EMAIL_TAKEN);
+}
+
+/* A changed email is not the one the server refused, so its message goes. */
+function onEmailInput(state: FormState<SignUpForm>): void {
+  if (emailTaken(state)) {
+    state.errors = { ...state.errors, email: [] };
+  }
+}
+
 /**
- * The whole content of the sign-up page: the name, email and password form
- * and its messages. With `data.open` false it says sign-up is closed. `data`
- * is what the page's `load` returns.
+ * The whole content of the sign-up page: the form and its messages. The
+ * form has a name field when `data.askName` is true, then an email field
+ * and a password field. The first field has focus when the page opens. With
+ * `data.open` false the page says sign-up is closed. `data` is what the
+ * page's `load` returns.
+ *
+ * An email that already has an account gets a message under the email field
+ * with a link to the sign-in page. That link and the link under the form
+ * end with `data.query`.
+ *
+ * The `note` slot is drawn under the submit button, for a line about what
+ * the next page is.
  */
 <SignUp (
   data: SignUpData,
@@ -26,19 +52,28 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
     <Alert e:if={state.message} variant="danger" description={state.message} />
 
     <form e:if={data.open} class="stack is-md" onsubmit={() => submitForm(state, () => signUpWithPassword(state.form))}>
-      <Field label="Name" errors={state.errors.name ?? []} required>
+      <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
         <Input name="name"
                value={state.form.name}
-               autocomplete="name" />
+               autocomplete="name"
+               autofocus />
       </Field>
 
-      <Field label="Email" errors={state.errors.email ?? []} required>
+      <Field label="Email" errors={emailErrors(state)} invalid={emailTaken(state)} required>
         <Input type="email"
                name="email"
                value={state.form.email}
+               inputmode="email"
                autocomplete="email"
                autocapitalize="none"
-               spellcheck="false" />
+               spellcheck="false"
+               autofocus={!data.askName}
+               oninput={() => onEmailInput(state)} />
+        <div slot="error">
+          <FieldError e:if={emailTaken(state)} match="always">
+            {EMAIL_TAKEN} <a href={`${data.path}/sign-in${data.query}`}>Sign in</a>
+          </FieldError>
+        </div>
       </Field>
 
       <Field label="Password"
@@ -52,10 +87,12 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
       </Field>
 
       <Button type="submit" variant="primary" block loading={state.busy}>Create account</Button>
+
+      <slot name="note"/>
     </form>
 
     <p class="password-view-links">
-      <a href={`${data.path}/sign-in`}>Have an account? Sign in</a>
+      <a href={`${data.path}/sign-in${data.query}`}>Have an account? Sign in</a>
     </p>
   </section>
 </SignUp>

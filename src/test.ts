@@ -4,7 +4,7 @@ import { User, createUser, currentUser, findUser, hashToken, signIn } from "@ele
 import { PasswordEmail, PasswordOptions, configure } from "./configure";
 import { hashPassword, verifyHash } from "./hash";
 import { SendResetJob } from "./jobs/send-reset";
-import { LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from "./models";
+import { EMAIL_TAKEN, LOCK_MINUTES, MAX_FAILED_ATTEMPTS } from "./models";
 import loadReset from "./pages/reset";
 import { Reset } from "./pages/reset/template";
 import loadSignIn from "./pages/sign-in";
@@ -698,6 +698,50 @@ test("password", () => {
     equal(currentUser()?.email, email);
   });
 
+  test("submitSignUp sent again by the person it signed in makes no second account", () => {
+    const email = uniqueEmail("twice");
+    const form = { email, name: "Twice", password: GOOD };
+
+    configure({ signUp: "open" });
+
+    submitSignUp(form);
+
+    const first = currentUser();
+    const again = submitSignUp({ ...form, email: email.toUpperCase() });
+
+    configure();
+
+    equal(again, "/");
+    equal(currentUser()?.id, first?.id);
+  });
+
+  test("signUp refuses an email that already has an account with the message the page links to sign in", () => {
+    const user = makeUser("taken");
+
+    configure({ signUp: "open" });
+
+    const err = throws(() => signUp({ email: user.email, name: "Other", password: GOOD })) as ValidationError;
+
+    configure();
+
+    equal(err.errors, { email: [EMAIL_TAKEN] });
+  });
+
+  test("with signUpName false, signUp takes no name and the form has no name field", () => {
+    configure({ signUp: "open", signUpName: false });
+
+    const user = signUp({ email: uniqueEmail("nameless"), name: "", password: GOOD });
+    const data = loadSignUp({} as Request, {} as Response);
+    const html = new SignUp({ data }).toHtml();
+
+    configure();
+
+    equal(user.name, "");
+    equal(data.askName, false);
+    equal(html.includes("name='name'"), false);
+    equal(html.includes("name='email'"), true);
+  });
+
   test("each page's load returns the data of its template", () => {
     const user = makeUser("lynn");
     const token = createReset(user.id);
@@ -707,22 +751,33 @@ test("password", () => {
 
     const signInData = loadSignIn({} as Request, res);
     const signUpData = loadSignUp({} as Request, res);
+    const withQuery = loadSignUp({ url: "/login/sign-up?plan=team" } as Request, res);
     const valid = loadReset({ params: { token } } as unknown as Request, res);
     const invalid = loadReset({ params: { token: "no such token" } } as unknown as Request, res);
 
     configure();
 
-    equal(signInData, { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "" });
-    equal(signUpData, { title: "Create an Account", path: "/login", open: true });
+    equal(signInData, { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "", query: "" });
+    equal(signUpData, { title: "Create an Account", path: "/login", open: true, askName: true, query: "" });
+    equal(withQuery.query, "?plan=team");
     equal(valid, { title: "Choose a New Password", path: "/login", token, valid: true });
     equal(invalid.valid, false);
   });
 
+  test("the sign-in and sign-up pages link to each other with the query string of the page", () => {
+    const signIn = { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "", query: "?plan=team" };
+    const signUp = { title: "Create an Account", path: "/login", open: true, askName: true, query: "?plan=team" };
+
+    equal(new SignIn({ data: signIn }).toHtml().includes("href='/login/sign-up?plan=team'"), true);
+    equal(new SignUp({ data: signUp }).toHtml().includes("href='/login/sign-in?plan=team'"), true);
+  });
+
   test("the page templates link under the path option", () => {
-    const signInData = { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "" };
+    const signInData = { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "", query: "" };
     const signInHtml = new SignIn({ data: signInData }).toHtml();
     const noSignUp = new SignIn({ data: { ...signInData, canSignUp: false } }).toHtml();
-    const closed = new SignUp({ data: { title: "Create an Account", path: "/login", open: false } }).toHtml();
+    const closedData = { title: "Create an Account", path: "/login", open: false, askName: true, query: "" };
+    const closed = new SignUp({ data: closedData }).toHtml();
     const expired = new Reset({ data: { title: "Choose a New Password", path: "/login", token: "x", valid: false } }).toHtml();
 
     equal(signInHtml.includes("/login/forgot"), true);
@@ -752,5 +807,18 @@ test("password", () => {
     equal({ busy: stays.busy, done: stays.done }, { busy: false, done: true });
     equal({ busy: refused.busy, done: refused.done }, { busy: false, done: false });
     equal(refused.errors, { email: ["Enter a valid email address."] });
+  });
+
+  test("submitForm sends a form once when it is submitted twice before the answer", async () => {
+    const state = newFormState({ email: "" });
+    let sent = 0;
+
+    const send = async () => {
+      sent++;
+    };
+
+    await Promise.all([submitForm(state, send), submitForm(state, send)]);
+
+    equal(sent, 1);
   });
 });

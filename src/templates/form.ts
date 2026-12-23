@@ -28,9 +28,18 @@ export function newFormState<T>(form: T): FormState<T> {
  *
  * With `done` false the server's answer carries a redirect, so the form
  * stays busy until the browser leaves the page. With `done` true the form
- * stays on screen, marked done and no longer busy.
+ * stays on screen, marked done and no longer busy. The submit button is
+ * drawn with `loading={state.busy}`, and @elements/ui's Button sets `busy`
+ * to false when the browser shows the page again after that redirect.
+ *
+ * A form that is already busy is not sent again, so Enter pressed twice
+ * calls the RPC function once.
  */
 export async function submitForm<T>(state: FormState<T>, send: () => unknown, done: boolean = false): Promise<void> {
+  if (state.busy) {
+    return;
+  }
+
   state.busy = true;
 
   try {

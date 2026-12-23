@@ -7,6 +7,12 @@ export const MAX_FAILED_ATTEMPTS = 5;
 /** How long an email stays locked, and how long a wrong password counts. */
 export const LOCK_MINUTES = 15;
 
+/**
+ * The message under the email field of the sign-up form when the email is
+ * already a user. The sign-up page puts a link to the sign-in page after it.
+ */
+export const EMAIL_TAKEN = "This email already has an account.";
+
 /** The values of the sign-in form. */
 export interface SignInForm {
   email: string;

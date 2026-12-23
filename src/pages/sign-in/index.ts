@@ -2,6 +2,7 @@ import { Request, Response, redirect } from "@elements/app";
 import { currentUser, identityOptions } from "@elements/identity";
 import { passwordOptions } from "../../configure";
 import { canSignUp } from "../../services";
+import { pageQuery } from "../query";
 
 /** What the sign-in page shows. */
 export interface SignInData {
@@ -19,6 +20,9 @@ export interface SignInData {
 
   /** The password the form starts with. `load` returns "". */
   password: string;
+
+  /** The query string of the page's address, such as "?plan=team", or "". The link to the sign-up page ends with it. */
+  query: string;
 }
 
 /**
@@ -38,5 +42,6 @@ export default function load(req: Request, res: Response): SignInData {
     canSignUp: canSignUp(),
     email: "",
     password: "",
+    query: pageQuery(req),
   };
 }

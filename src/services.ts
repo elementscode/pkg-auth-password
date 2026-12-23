@@ -2,6 +2,7 @@ import { ForbiddenError, NotFoundError, ValidationError, db, session, validate }
 import {
   User,
   createUser,
+  currentUser,
   findUser,
   findUserByEmail,
   hasUsers,
@@ -15,7 +16,16 @@ import {
 import { afterPassword, passwordOptions, reportSignUp } from "./configure";
 import { hashPassword, verifyHash } from "./hash";
 import { SendResetJob } from "./jobs/send-reset";
-import { ResetForm, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, MIN_PASSWORD_LENGTH, ForgotForm, SignInForm, SignUpForm } from "./models";
+import {
+  EMAIL_TAKEN,
+  ForgotForm,
+  LOCK_MINUTES,
+  MAX_FAILED_ATTEMPTS,
+  MIN_PASSWORD_LENGTH,
+  ResetForm,
+  SignInForm,
+  SignUpForm,
+} from "./models";
 
 /* An email address is at most 254 characters. Longer text is never counted. */
 const MAX_EMAIL_LENGTH = 254;
@@ -210,13 +220,15 @@ export function canSignUp(): boolean {
  * Creates a user with a password and returns the user. With sign-up
  * "closed" it works only while no user exists. The first user gets
  * `firstUserRoles`. The `onSignUp` hook runs in the same transaction. It
- * does not sign the user in.
+ * does not sign the user in. A blank name is refused unless the
+ * `signUpName` option is false. An email that is already a user is refused
+ * with EMAIL_TAKEN as the email field's message.
  *
  * @server
  */
 export function signUp(form: SignUpForm): User {
   validate(form, (form, errors) => {
-    if (form.name.trim() === "") {
+    if (passwordOptions().signUpName && form.name.trim() === "") {
       errors.add("name", "Enter your name.");
     }
 
@@ -237,6 +249,10 @@ export function signUp(form: SignUpForm): User {
 
     if (!first && passwordOptions().signUp !== "open") {
       throw new ForbiddenError("Sign-up is closed.");
+    }
+
+    if (findUserByEmail(normalizeEmail(form.email))) {
+      throw new ValidationError({ email: [EMAIL_TAKEN] });
     }
 
     const user = createUser({
@@ -306,9 +322,19 @@ export function submitSignIn(form: SignInForm): string {
  * What the sign-up form does: creates the account with signUp, then
  * continues as a sign in does, and returns the URL the browser goes to next.
  *
+ * A person who signed up, went back in the browser and submits the form
+ * again is already signed in as the user with the form's email. No second
+ * account is made, and the answer is the URL a sign in leads to.
+ *
  * @server
  */
 export function submitSignUp(form: SignUpForm): string {
+  const signedIn = currentUser();
+
+  if (signedIn && signedIn.email === normalizeEmail(form.email)) {
+    return identityOptions().afterSignIn;
+  }
+
   return finishSignIn(signUp(form));
 }
 

@@ -48,6 +48,7 @@ configure(opts?: PasswordOptions, hooks?: PasswordHooks): void
 |---|---|---|---|
 | `path` | `string` | `"/account"` | The path the app routes the pages under. Links in the pages start with it. |
 | `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
+| `signUpName` | `boolean` | `true` | `true`: the sign-up form asks for a name, and `signUp` refuses a blank one. `false`: the form has an email field and a password field, and a new user's name is `""`. |
 | `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
 | `resetExpiresMinutes` | `number` | `60` | How long a reset link works. |
 | `appUrl` | `string` | `""` | The base URL of the link in the reset email. When empty, the email build uses the app's URL for the active environment. |
@@ -69,7 +70,7 @@ All have the `@server` build tag. Import them from `@elements/password`.
 | `setPassword(userId, password): void` | Sets or replaces a user's password. Throws a `ValidationError` under 10 characters. |
 | `verifyPassword(email, password): User \| undefined` | The user, when the password is theirs. Undefined for a wrong email or password, a disabled user, or a locked email. Counts a wrong password. Signs nobody in. |
 | `isLocked(email): boolean` | True while the email is locked. |
-| `signUp({ email, name, password }): User` | Creates a user with a password. Throws `ForbiddenError` when sign-up is closed and a user exists. Signs nobody in. |
+| `signUp({ email, name, password }): User` | Creates a user with a password. Throws `ForbiddenError` when sign-up is closed and a user exists. An email that is already a user throws a `ValidationError` whose message for `email` is `EMAIL_TAKEN`. Signs nobody in. |
 | `canSignUp(): boolean` | True when `signUp` takes a new account. |
 | `requestReset(email): void` | Schedules a `SendResetJob` for the address and does nothing else. The job emails a reset link when the address is an active user. The request does the same work for every address, so neither its answer nor the time it takes says whether the email exists. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
@@ -150,7 +151,38 @@ Every page is public, so no `load` calls `authorize`.
 | `pages/reset` | `<Reset>` | `ResetData` | `<path>/reset/:token` | Whether the token in `req.params.token` can still be used. |
 | `pages/sign-out` | none | none | `<path>/sign-out` | Signs the user out and redirects to `<path>/sign-in`. |
 
-Each form shows a message under the field it belongs to.
+Each form shows a message under the field it belongs to. The line for the
+message is part of the field before any message is shown, so a message moves
+nothing, and the form keeps what was typed.
+
+The first field of the sign-in form and of the sign-up form has focus when
+the page opens. The sign-in email field has `autocomplete="username"` and the
+password field `current-password`. The sign-up fields have `name`, `email`
+and `new-password`. Both email fields have `type="email"` and
+`inputmode="email"`, and both password fields have a button that shows and
+hides the password.
+
+When the sign-up email already has an account, the email field shows
+`EMAIL_TAKEN` ("This email already has an account.") with a link to the
+sign-in page.
+
+`SignInData` and `SignUpData` have `query`, the query string of the page's
+address. The links between the sign-in page and the sign-up page end with
+it, so an app that carries a value in the address, such as `?plan=team`,
+finds it in the address of the page a person switches to.
+
+`<SignIn>` and `<SignUp>` have a `note` slot, drawn under the submit button:
+
+```ehtml
+<SignUp {data}>
+  <p slot="note" class="hint">Next you enter your card at Stripe.</p>
+</SignUp>
+```
+
+A form that is submitted twice before the server answers is sent once. A
+person who signed up, went back in the browser and submits the sign-up form
+again is already signed in with that email: `submitSignUp` makes no second
+account and returns the URL a sign in leads to.
 
 `SignInData` has `email` and `password`, which fill the form when the page
 opens. `load` returns both as `""`. An app sets them from a development-only

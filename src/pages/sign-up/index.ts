@@ -2,6 +2,7 @@ import { Request, Response, redirect } from "@elements/app";
 import { currentUser, identityOptions } from "@elements/identity";
 import { passwordOptions } from "../../configure";
 import { canSignUp } from "../../services";
+import { pageQuery } from "../query";
 
 /** What the sign-up page shows. */
 export interface SignUpData {
@@ -13,6 +14,12 @@ export interface SignUpData {
 
   /** False when sign-up is closed and a user already exists. */
   open: boolean;
+
+  /** The `signUpName` option: true when the form asks for a name. */
+  askName: boolean;
+
+  /** The query string of the page's address, such as "?plan=team", or "". The links to the sign-in page end with it. */
+  query: string;
 }
 
 /**
@@ -29,5 +36,7 @@ export default function load(req: Request, res: Response): SignUpData {
     title: "Create an Account",
     path: passwordOptions().path,
     open: canSignUp(),
+    askName: passwordOptions().signUpName,
+    query: pageQuery(req),
   };
 }

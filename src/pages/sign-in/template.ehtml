@@ -14,7 +14,9 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
  * messages, and links to the forgot and sign-up pages. `data` is what the
  * page's `load` returns. `data.email` and `data.password` fill the form when
  * the page opens. `load` returns them empty, and an app that wants a
- * development sign in ready to submit sets them before it renders.
+ * development sign in ready to submit sets them before it renders. The
+ * email field has focus when the page opens. The link to the sign-up page
+ * ends with `data.query`. The `note` slot is drawn under the submit button.
  */
 <SignIn (
   data: SignInData,
@@ -30,9 +32,11 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
         <Input type="email"
                name="email"
                value={state.form.email}
-               autocomplete="email"
+               inputmode="email"
+               autocomplete="username"
                autocapitalize="none"
-               spellcheck="false" />
+               spellcheck="false"
+               autofocus />
       </Field>
 
       <Field label="Password" errors={state.errors.password ?? []} required>
@@ -42,11 +46,13 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
       </Field>
 
       <Button type="submit" variant="primary" block loading={state.busy}>Sign in</Button>
+
+      <slot name="note"/>
     </form>
 
     <p class="password-view-links">
       <a href={`${data.path}/forgot`}>Forgot your password?</a>
-      <a e:if={data.canSignUp} href={`${data.path}/sign-up`}>Create an account</a>
+      <a e:if={data.canSignUp} href={`${data.path}/sign-up${data.query}`}>Create an account</a>
     </p>
   </section>
 </SignIn>
