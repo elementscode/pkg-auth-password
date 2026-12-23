@@ -22,13 +22,6 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <Alert e:if={state.done}
-           variant="success"
-           role="status"
-           description="If that email has an account, a link to choose a new password is on its way." />
-
-    <Alert e:if={state.message} variant="danger" description={state.message} />
-
     <form onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
       <FormSection>
         <Field label="Email" errors={state.errors.email ?? []} required>
@@ -42,9 +35,16 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
       </FormSection>
 
       <FormFooter>
+        <p class="auth-password-view-error" role="alert">{state.message}</p>
+
         <Button type="submit" variant="primary" block loading={state.busy}>Email me a link</Button>
       </FormFooter>
     </form>
+
+    <Alert e:if={state.done}
+           variant="success"
+           role="status"
+           description="If that email has an account, a link to choose a new password is on its way." />
 
     <p class="auth-password-view-links">
       <a href={`${data.path}/sign-in`}>Back to sign in</a>

@@ -9,6 +9,17 @@
     margin-inline: auto;
   }
 
+  /* The message for the whole form, on a line of its own over the submit
+     button. The line keeps its height while it is empty, so a message
+     never moves the button or the fields. */
+  .auth-password-view-error {
+    flex: 1 1 100%;
+    min-block-size: 1lh;
+    margin: 0;
+    color: var(--danger-ink);
+    font-size: var(--text-sm);
+  }
+
   .auth-password-view-links {
     display: flex;
     flex-wrap: wrap;

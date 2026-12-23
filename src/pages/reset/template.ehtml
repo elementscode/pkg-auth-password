@@ -31,8 +31,6 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
            role="status"
            description="Your password was changed. Sign in with the new one." />
 
-    <Alert e:if={state.message} variant="danger" description={state.message} />
-
     <form e:if={data.valid && !state.done} onsubmit={() => submitForm(state, () => chooseNewPassword(state.form), true)}>
       <FormSection>
         <Field label="New password"
@@ -47,6 +45,8 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
       </FormSection>
 
       <FormFooter>
+        <p class="auth-password-view-error" role="alert">{state.message}</p>
+
         <Button type="submit" variant="primary" block loading={state.busy}>Save password</Button>
       </FormFooter>
     </form>

@@ -51,8 +51,6 @@ function onEmailInput(state: FormState<SignUpForm>): void {
 
     <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
 
-    <Alert e:if={state.message} variant="danger" description={state.message} />
-
     <form e:if={data.open} onsubmit={() => submitForm(state, () => signUpWithPassword(state.form))}>
       <FormSection>
         <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
@@ -91,6 +89,8 @@ function onEmailInput(state: FormState<SignUpForm>): void {
       </FormSection>
 
       <FormFooter>
+        <p class="auth-password-view-error" role="alert">{state.message}</p>
+
         <Button type="submit" variant="primary" block loading={state.busy}>Create account</Button>
 
         <slot name="note"/>
