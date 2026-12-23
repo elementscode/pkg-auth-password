@@ -1,5 +1,6 @@
 {
   name: "@elements/auth-password",
+  description: "Sign in with an email and a password: the sign-in, sign-up, forgot-password and reset pages, sign out, a lock after five wrong passwords, and the reset link an app emails.",
   version: "0.1.0",
   package: {
     peerDependencies: {

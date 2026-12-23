@@ -3,6 +3,219 @@
 Sign in with an email and a password, sign up, and a reset link by email,
 for the users of `@elements/auth`. Auth is a peer dependency.
 
+## Add to an App
+
+The examples are copied from the reference app `apps/services`, except where
+a line says otherwise. `apps/services` also installs `@elements/email`, which
+sends the reset email, and `@elements/auth-two-factor`.
+
+### Install
+
+```bash Terminal
+elements install @elements/auth-password
+```
+
+`elements install` also installs the peer dependency `@elements/auth` when
+the app does not have it.
+
+### Config Keys
+
+The package reads one section of the app's `config.jsoc`. Every key has a
+default, so the section works in development as written here.
+
+```jsoc config.jsoc
+authPassword: {
+  path: "/account",
+  signUp: "closed",
+  firstUserRoles: ["staff", "finance", "owner"],
+  appUrl: env("APP_URL", "http://localhost:4100"),
+},
+```
+
+`appUrl` is the start of the link in the reset email. In production set
+`APP_URL` to the public address of the app, such as
+`https://app.example.com`. `signUp: "closed"` takes a new account only while
+no user exists, and `"open"` lets anyone create an account. The page a person
+is sent to after signing in is the `afterSignIn` key of the `auth` section,
+which `@elements/auth` reads.
+
+### The `configure` Call
+
+The call goes in `setup/packages.ts`. `signUp` is typed `"open" | "closed"`
+and a value from `config.jsoc` is typed `string`, so the app casts the
+section, and `configure` checks the value when the app starts.
+
+```ts setup/packages.ts
+import config from "#config";
+import * as authPassword from "@elements/auth-password";
+import type { AuthPasswordOptions } from "@elements/auth-password";
+import * as authTwoFactor from "@elements/auth-two-factor";
+import * as email from "@elements/email";
+import { MessageKind } from "@elements/email/models";
+import ResetEmail from "#app/emails/reset";
+
+authPassword.configure(config.authPassword as AuthPasswordOptions, {
+  afterPassword: (user) => authTwoFactor.challenge(user),
+
+  onResetRequested: (data) => {
+    email.send({
+      to: data.to,
+      subject: data.subject,
+      body: new ResetEmail({ layout: email.layoutData(), data }),
+      kind: MessageKind.Transactional,
+      userId: data.userId,
+      idempotencyKey: `password-reset:${data.resetId}`,
+    });
+  },
+});
+```
+
+### Routes and Menu Entries
+
+Each page with a form is a page of the app, which holds `<html>` and the
+app's layout. This is the reset page of `apps/services`. `shellFor`, `Shell`,
+`AuthLayout` and the favicon are files of that app. The sign-in, sign-up and
+forgot pages are written the same way with `sign-in`, `SignIn` and
+`SignInData`, `sign-up`, `SignUp` and `SignUpData`, and `forgot`, `Forgot`
+and `ForgotData`.
+
+```ts app/pages/account/reset/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/auth-password/pages/reset";
+import { shellFor } from "#app/shared/shell";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({
+    shell: shellFor(req),
+    data: load(req, res),
+  });
+}
+```
+
+```ehtml app/pages/account/reset/template.ehtml
+import "./style.css";
+import favicon from "#app/shared/assets/favicons/favicon.svg";
+import type { ResetData } from "@elements/auth-password/pages/reset";
+import { Reset } from "@elements/auth-password/pages/reset/template";
+import { Shell } from "#app/shared/site";
+import { AuthLayout } from "#app/shared/templates/auth-layout";
+
+<html lang="en" class="page-account-reset" (
+  shell: Shell = { sidebarOpen: true, userName: "" },
+  data: ResetData,
+)>
+  <head>
+    <title>{data.title}</title>
+    <meta name="description" content="Choose a new password.">
+    <link rel="icon" type="image/svg+xml" href={favicon} />
+  </head>
+  <body>
+    <AuthLayout>
+      <Reset {data} />
+    </AuthLayout>
+  </body>
+</html>
+```
+
+The sign-out page has no template. Its route calls `load`, which signs the
+person out and redirects to the sign-in page:
+
+```ts app/pages/account/sign-out/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/auth-password/pages/sign-out";
+
+export default function route(req: Request, res: Response) {
+  load(req, res);
+}
+```
+
+The routes go in `index.ts`, each under the `path` key. `apps/services` has
+sign-up closed and routes no sign-up page. The sign-up route is from
+`apps/saas`, where sign-up is open.
+
+```ts index.ts
+import signIn from "#app/pages/account/sign-in";
+import signOut from "#app/pages/account/sign-out";
+import forgot from "#app/pages/account/forgot";
+import reset from "#app/pages/account/reset";
+import signUp from "#app/pages/account/sign-up";
+
+app.route("/account/sign-in", signIn);
+app.route("/account/sign-out", signOut);
+app.route("/account/forgot", forgot);
+app.route("/account/reset/:token", reset);
+app.route("/account/sign-up", signUp);
+```
+
+A person opens every one of these pages before signing in, so the app's
+middleware lets the five paths through without a session.
+
+The package has no page for the menu. The app's layout links to sign out
+under the name of the signed-in person:
+
+```ehtml app/shared/templates/site-layout/index.ehtml
+<a class="link-action" href="/account/sign-out">Sign out</a>
+```
+
+### Hooks
+
+`afterPassword` is called after a correct password, before anyone is signed
+in. In the `configure` call above it asks `@elements/auth-two-factor` whether
+the user has an authenticator app: `challenge` returns the address of the
+code page for a user who has one, and nothing for a user who has none.
+Without `@elements/auth-two-factor`, leave `afterPassword` out.
+
+`onResetRequested` is called with the data of the reset email when a reset
+link was made. The forgot-password form needs this hook. The app sends its
+own `@email` template from the data: the package's `<ResetBody>` inside the
+layout of `@elements/email`. The call is in the `configure` call above, and
+this is the template:
+
+```ehtml app/emails/reset/index.ehtml
+import "./style.css";
+import type { ResetEmailData } from "@elements/auth-password/models";
+import { ResetBody } from "@elements/auth-password/emails/reset/template";
+import type { LayoutData } from "@elements/email/models";
+import { Layout } from "@elements/email/emails/layout/template";
+
+/**
+ * The email with a link to choose a new password: the password package's
+ * body inside the email package's layout. setup/packages.ts sends it from
+ * the onResetRequested hook.
+ *
+ * @email
+ */
+<html lang="en" (
+  layout: LayoutData,
+  data: ResetEmailData,
+)>
+  <head>
+    <title>{data.subject}</title>
+  </head>
+  <body class="email reset">
+    <Layout data={layout}>
+      <ResetBody {data} />
+    </Layout>
+  </body>
+</html>
+```
+
+`onSignUp` is called after an account is created, in the same `db.tx()`, and
+a throw removes the account. No reference app passes it. This example gives
+every new account the `client` role. It is compiled and run by the package's
+test `src/readme.test.ts`:
+
+```ts setup/packages.ts
+import * as auth from "@elements/auth";
+
+authPassword.configure(config.authPassword as AuthPasswordOptions, {
+  onSignUp: (user) => {
+    auth.setRoles(user.id, ["client"]);
+  },
+});
+```
+
 ## Tables
 
 Schema `authPassword`.
@@ -123,45 +336,8 @@ person who did not ask. It has no `<html>`. The link has the class
 `auth-password-reset-button`, which the template's own stylesheet styles.
 
 The app writes the `@email` template, with its own layout around
-`<ResetBody>`:
-
-```ehtml app/emails/reset/index.ehtml
-import "./style.css";
-import type { ResetEmailData } from "@elements/auth-password/models";
-import { ResetBody } from "@elements/auth-password/emails/reset/template";
-
-/** @email */
-<html lang="en" (
-  data: ResetEmailData,
-)>
-  <head>
-    <title>{data.subject}</title>
-  </head>
-  <body class="email">
-    <div class="email-wrap">
-      <ResetBody {data} />
-    </div>
-  </body>
-</html>
-```
-
-The app sends that template from the hook, in `setup/packages.ts`:
-
-```ts setup/packages.ts
-import { email } from "@elements/app";
-import * as authPassword from "@elements/auth-password";
-import ResetEmail from "#app/emails/reset";
-
-authPassword.configure(config.authPassword, {
-  onResetRequested: (data) => {
-    email({
-      to: data.to,
-      subject: data.subject,
-      body: new ResetEmail({ data }),
-    });
-  },
-});
-```
+`<ResetBody>`, and sends it from the `onResetRequested` hook. "Add to an App"
+at the top of this page has both files.
 
 ## Pages and templates
 
@@ -222,109 +398,6 @@ account and returns the URL a sign in leads to.
 `SignInData` has `email` and `password`, which fill the form when the page
 opens. `load` returns both as `""`. An app sets them from a development-only
 config value before it renders, so a local sign in is ready to submit.
-
-## The app's files
-
-The `configure` call goes in the app's `setup/packages.ts`, which every process runs: the web server, the job
-worker and tests.
-
-```ts
-import * as authPassword from "@elements/auth-password";
-
-authPassword.configure(config.authPassword, {
-  afterPassword: (user) => authTwoFactor.challenge(user),
-});
-```
-
-Without `@elements/auth-two-factor`, leave `afterPassword` out.
-
-Each page with a template is a page of the app, in the app's own layout:
-
-```ts
-// app/pages/account/sign-in/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/auth-password/pages/sign-in";
-import html from "./template";
-
-export default function route(req: Request, res: Response) {
-  return new html({
-    data: load(req, res),
-  });
-}
-```
-
-```ehtml
-// app/pages/account/sign-in/template.ehtml
-import type { SignInData } from "@elements/auth-password/pages/sign-in";
-import { SignIn } from "@elements/auth-password/pages/sign-in/template";
-
-<html lang="en" (
-  data: SignInData,
-)>
-  <head>
-    <title>{data.title}</title>
-  </head>
-  <body>
-    <main class="container">
-      <SignIn {data} />
-    </main>
-  </body>
-</html>
-```
-
-The sign-out page has no template. Its route calls `load` and returns
-nothing:
-
-```ts
-// app/pages/account/sign-out/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/auth-password/pages/sign-out";
-
-export default function route(req: Request, res: Response) {
-  load(req, res);
-}
-```
-
-The routes go in `index.ts`:
-
-```ts
-app.route("/account/sign-in", signIn);
-app.route("/account/sign-up", signUp);
-app.route("/account/forgot", forgot);
-app.route("/account/reset/:token", reset);
-app.route("/account/sign-out", signOut);
-```
-
-`config.jsoc`:
-
-```jsoc
-package: {
-  dependencies: {
-    "@elements/auth": "^0.1.0",
-    "@elements/auth-password": "^0.1.0",
-  },
-  local: ["@elements/*"],
-},
-
-authPassword: {
-  path: "/account",
-  signUp: "closed",
-  firstUserRoles: ["owner"],
-},
-```
-
-Where a person goes after signing in is the `afterSignIn` option of
-`@elements/auth`, in the `auth` section.
-
-The options have precise types. A value from `config.jsoc` is typed as a
-plain string, so the app casts at the call, and `configure` checks the value
-when the app starts:
-
-```ts
-import type { AuthPasswordOptions } from "@elements/auth-password";
-
-authPassword.configure(config.authPassword as AuthPasswordOptions, { ... });
-```
 
 ## The forms' rpc functions
 
