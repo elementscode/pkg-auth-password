@@ -5,13 +5,13 @@ for the users of `@elements/auth`. Auth is a peer dependency.
 
 ## Tables
 
-Schema `password`.
+Schema `authPassword`.
 
 | Table | Columns | Keys and references |
 |---|---|---|
-| `password.passwords` | `userId`, `createdAt`, `updatedAt`, `hash` | Primary key `userId`, which references `auth.users` with `on delete cascade`. A check refuses an empty `hash`. |
-| `password.resets` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `auth.users` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`, and a `usedAt` before `createdAt`. `usedAt` is null while the link can still be used. |
-| `password.attempts` | `email`, `createdAt`, `updatedAt`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `email`, checked trimmed and lowercased. It is not a foreign key, because the email need not be a user. `failedCount` is checked zero or more. `failedCount` and `lastFailedAt` have no default, because a row is inserted only after a failure. `lockedUntil` is null when the email is not locked. |
+| `authPassword.passwords` | `userId`, `createdAt`, `updatedAt`, `hash` | Primary key `userId`, which references `auth.users` with `on delete cascade`. A check refuses an empty `hash`. |
+| `authPassword.resets` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `auth.users` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`, and a `usedAt` before `createdAt`. `usedAt` is null while the link can still be used. |
+| `authPassword.attempts` | `email`, `createdAt`, `updatedAt`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `email`, checked trimmed and lowercased. It is not a foreign key, because the email need not be a user. `failedCount` is checked zero or more. `failedCount` and `lastFailedAt` have no default, because a row is inserted only after a failure. `lockedUntil` is null when the email is not locked. |
 
 No column holds a fixed set of values, so the package has no enum type.
 
@@ -113,7 +113,7 @@ to open. When a link is used, the user's other links stop working.
 | `url` | The link to the page that takes the new password. It is absolute: it starts with the `appUrl` option, or with `getAppUrl()` when `appUrl` is empty. |
 | `minutes` | The `resetExpiresMinutes` option. |
 | `userId` | The id of the user in `auth.users`. |
-| `resetId` | The id of the row in `password.resets`. Each link has its own, so an app that must send an email once keys the send on it. |
+| `resetId` | The id of the row in `authPassword.resets`. Each link has its own, so an app that must send an email once keys the send on it. |
 
 `<ResetBody>` is exported from
 `@elements/auth-password/emails/reset/template` and takes one attribute,

@@ -26,7 +26,7 @@ function addReset(userId: string): NewReset {
   const token = newToken();
 
   const added = db.query<{ id: string }>`
-    insert into password.resets (
+    insert into authPassword.resets (
       userId,
       tokenHash,
       expiresAt

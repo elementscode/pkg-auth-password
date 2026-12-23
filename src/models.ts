@@ -37,7 +37,7 @@ export interface ResetEmailData {
   userId: string;
 
   /**
-   * The id of the reset's row in `password.resets`. Each link has its own,
+   * The id of the reset's row in `authPassword.resets`. Each link has its own,
    * so an app that must send a message once keys the send on it.
    */
   resetId: string;

@@ -25,7 +25,7 @@ function makeUser(name: string): User {
 
 function removeUser(user: User): void {
   db.query`
-    delete from password.attempts
+    delete from authPassword.attempts
     where email = ${user.email}
   `;
 
@@ -45,7 +45,7 @@ function attemptsOf(user: User): Attempts {
     select
       failedCount,
       coalesce(lockedUntil > now(), false) as locked
-    from password.attempts
+    from authPassword.attempts
     where email = ${user.email}
   `.firstOrThrow();
 }

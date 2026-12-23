@@ -56,7 +56,7 @@ export function setPassword(userId: string, password: string): void {
   const hash = hashPassword(password);
 
   db.query`
-    insert into password.passwords (
+    insert into authPassword.passwords (
       userId,
       hash
     ) values (
@@ -77,7 +77,7 @@ export function setPassword(userId: string, password: string): void {
 export function isLocked(email: string): boolean {
   return !db.query`
     select 1
-    from password.attempts
+    from authPassword.attempts
     where email = ${normalizeEmail(email)}
       and lockedUntil > now()
   `.empty();
@@ -86,11 +86,11 @@ export function isLocked(email: string): boolean {
 /*
  * Makes the checks of one email's password run one after the other. The
  * lock is held until the transaction of the caller ends. A row of
- * password.attempts exists only after a failure, so the lock is a Postgres
+ * authPassword.attempts exists only after a failure, so the lock is a Postgres
  * advisory lock on the email and not a lock on a row.
  */
 function lockAttempts(address: string): void {
-  db.query`select pg_advisory_xact_lock(hashtext(${`password.attempts:${address}`}))`;
+  db.query`select pg_advisory_xact_lock(hashtext(${`authPassword.attempts:${address}`}))`;
 }
 
 /*
@@ -106,7 +106,7 @@ function recordFailure(address: string): void {
   }
 
   db.query`
-    insert into password.attempts as a (
+    insert into authPassword.attempts as a (
       email,
       failedCount,
       lastFailedAt
@@ -135,7 +135,7 @@ function recordFailure(address: string): void {
 
 function clearFailures(address: string): void {
   db.query`
-    delete from password.attempts
+    delete from authPassword.attempts
     where email = ${address}
   `;
 }
@@ -177,7 +177,7 @@ export function verifyPassword(email: string, password: string): User | undefine
     if (user) {
       const row = db.query<{ hash: string }>`
         select hash
-        from password.passwords
+        from authPassword.passwords
         where userId = ${user.id}
       `.first();
 
@@ -243,7 +243,7 @@ export function signUp(form: SignUpForm): User {
 
   return db.tx(() => {
     // One sign-up at a time, so two people cannot both be the first user.
-    db.query`select pg_advisory_xact_lock(hashtext('password.signUp'))`;
+    db.query`select pg_advisory_xact_lock(hashtext('authPassword.signUp'))`;
 
     const first = !hasUsers();
 
@@ -396,7 +396,7 @@ export function submitForgot(form: ForgotForm): void {
 export function resetIsValid(token: string): boolean {
   return !db.query`
     select 1
-    from password.resets
+    from authPassword.resets
     where tokenHash = ${hashToken(token)}
       and usedAt is null
       and expiresAt > now()
@@ -418,7 +418,7 @@ export function resetPassword(token: string, password: string): User {
 
   return db.tx(() => {
     const reset = db.query<{ userId: string }>`
-      update password.resets
+      update authPassword.resets
       set usedAt = now()
       where tokenHash = ${hashToken(token)}
         and usedAt is null
@@ -434,7 +434,7 @@ export function resetPassword(token: string, password: string): User {
 
     // Every other link sent to the user stops working with this one.
     db.query`
-      update password.resets
+      update authPassword.resets
       set usedAt = now()
       where userId = ${user.id}
         and usedAt is null

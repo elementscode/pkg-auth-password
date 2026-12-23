@@ -1,18 +1,18 @@
 -- create password
 --
 -- Passwords for the users of @elements/auth, in their own schema.
--- password.passwords holds one hash per user. password.resets holds the
--- links sent by email to choose a new password. password.attempts counts the
--- wrong passwords typed for an email, to slow down guessing.
+-- authPassword.passwords holds one hash per user. authPassword.resets holds
+-- the links sent by email to choose a new password. authPassword.attempts
+-- counts the wrong passwords typed for an email, to slow down guessing.
 --
--- Every statement can run twice without error. The tables are in the password
--- schema. The names outside it are auth.users, which a password belongs
--- to, and auth.countFailure, the one definition of the lock rule, which
--- the package calls when it counts a wrong password.
+-- Every statement can run twice without error. The tables are in the
+-- authPassword schema. The names outside it are auth.users, which a password
+-- belongs to, and auth.countFailure, the one definition of the lock rule,
+-- which the package calls when it counts a wrong password.
 
-create schema if not exists password;
+create schema if not exists authPassword;
 
-create or replace function password.touchUpdatedAt()
+create or replace function authPassword.touchUpdatedAt()
 returns trigger
 language plpgsql
 as $$
@@ -22,7 +22,7 @@ begin
 end;
 $$;
 
-create table if not exists password.passwords (
+create table if not exists authPassword.passwords (
   userId uuid primary key references auth.users (id) on delete cascade,
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
@@ -32,10 +32,10 @@ create table if not exists password.passwords (
 );
 
 create or replace trigger passwordsTouchUpdatedAt
-  before update on password.passwords
-  for each row execute function password.touchUpdatedAt();
+  before update on authPassword.passwords
+  for each row execute function authPassword.touchUpdatedAt();
 
-create table if not exists password.resets (
+create table if not exists authPassword.resets (
   id uuid primary key default uuidGenerateV7(),
   createdAt timestamptz not null default now(),
   updatedAt timestamptz not null default now(),
@@ -55,13 +55,13 @@ create table if not exists password.resets (
   constraint resetsUsedAfterCreated check (usedAt is null or usedAt >= createdAt)
 );
 
-create index if not exists resetsUserId on password.resets (userId);
+create index if not exists resetsUserId on authPassword.resets (userId);
 
 create or replace trigger resetsTouchUpdatedAt
-  before update on password.resets
-  for each row execute function password.touchUpdatedAt();
+  before update on authPassword.resets
+  for each row execute function authPassword.touchUpdatedAt();
 
-create table if not exists password.attempts (
+create table if not exists authPassword.attempts (
   -- The email as typed, lowercased. It need not be the email of a user, so
   -- the answer to a wrong password never says whether the email exists.
   email text primary key check (email = lower(btrim(email)) and email <> ''),
@@ -80,5 +80,5 @@ create table if not exists password.attempts (
 );
 
 create or replace trigger attemptsTouchUpdatedAt
-  before update on password.attempts
-  for each row execute function password.touchUpdatedAt();
+  before update on authPassword.attempts
+  for each row execute function authPassword.touchUpdatedAt();

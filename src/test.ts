@@ -58,7 +58,7 @@ function makeUser(name: string, password: string = GOOD): User {
 function resetCount(userId: string): number {
   return db.query<{ n: number }>`
     select count(*)::int as n
-    from password.resets
+    from authPassword.resets
     where userId = ${userId}
   `.firstOrThrow().n;
 }
@@ -81,7 +81,7 @@ function scheduledResets(email: string): number {
 function resetIdOf(token: string): string {
   return db.query<{ id: string }>`
     select id
-    from password.resets
+    from authPassword.resets
     where tokenHash = ${hashToken(token)}
   `.firstOrThrow().id;
 }
@@ -105,7 +105,7 @@ test("password", () => {
 
     const stored = db.query<{ hash: string }>`
       select hash
-      from password.passwords
+      from authPassword.passwords
       where userId = ${user.id}
     `.firstOrThrow().hash;
 
@@ -163,7 +163,7 @@ test("password", () => {
     equal(throws(() => submitSignIn({ email: user.email, password: GOOD })).message.includes(`${LOCK_MINUTES} minutes`), true);
 
     db.query`
-      update password.attempts
+      update authPassword.attempts
       set lockedUntil = now() - interval '1 second'
       where email = ${user.email}
     `;
@@ -196,7 +196,7 @@ test("password", () => {
     }
 
     db.query`
-      update password.attempts
+      update authPassword.attempts
       set lastFailedAt = now() - interval '1 hour'
       where email = ${user.email}
     `;
@@ -457,7 +457,7 @@ test("password", () => {
 
     const stored = db.query<{ tokenHash: string }>`
       select tokenHash
-      from password.resets
+      from authPassword.resets
       where userId = ${user.id}
     `.firstOrThrow().tokenHash;
 
@@ -475,35 +475,35 @@ test("password", () => {
     const user = makeUser("constraints");
 
     throws(() => {
-      db.query`update password.passwords set hash = '' where userId = ${user.id}`;
+      db.query`update authPassword.passwords set hash = '' where userId = ${user.id}`;
     });
 
     throws(() => {
-      db.query`insert into password.attempts (email, failedCount, lastFailedAt) values ('Upper@password.test', 1, now())`;
+      db.query`insert into authPassword.attempts (email, failedCount, lastFailedAt) values ('Upper@password.test', 1, now())`;
     });
 
     throws(() => {
-      db.query`insert into password.attempts (email, failedCount, lastFailedAt) values (' spaced@password.test', 1, now())`;
+      db.query`insert into authPassword.attempts (email, failedCount, lastFailedAt) values (' spaced@password.test', 1, now())`;
     });
 
     throws(() => {
-      db.query`insert into password.attempts (email, failedCount, lastFailedAt) values (${uniqueEmail("negative")}, -1, now())`;
+      db.query`insert into authPassword.attempts (email, failedCount, lastFailedAt) values (${uniqueEmail("negative")}, -1, now())`;
     });
 
     throws(() => {
-      db.query`insert into password.attempts (email) values (${uniqueEmail("nodefault")})`;
+      db.query`insert into authPassword.attempts (email) values (${uniqueEmail("nodefault")})`;
     });
 
     throws(() => {
       db.query`
-        insert into password.resets (userId, tokenHash, expiresAt)
+        insert into authPassword.resets (userId, tokenHash, expiresAt)
         values (${user.id}, ${hashToken("early")}, now() - interval '1 minute')
       `;
     });
 
     throws(() => {
       db.query`
-        insert into password.resets (userId, tokenHash, expiresAt)
+        insert into authPassword.resets (userId, tokenHash, expiresAt)
         values (${user.id}, '', now() + interval '1 minute')
       `;
     });
@@ -515,8 +515,8 @@ test("password", () => {
     createReset(user.id);
     db.query`delete from auth.users where id = ${user.id}`;
 
-    equal(db.query`select 1 from password.passwords where userId = ${user.id}`.empty(), true);
-    equal(db.query`select 1 from password.resets where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from authPassword.passwords where userId = ${user.id}`.empty(), true);
+    equal(db.query`select 1 from authPassword.resets where userId = ${user.id}`.empty(), true);
   });
 
   test("the failure that locks an email sets its count to zero and its lock to LOCK_MINUTES from now", () => {
@@ -530,7 +530,7 @@ test("password", () => {
       select
         failedCount,
         lockedUntil is not null as locked
-      from password.attempts
+      from authPassword.attempts
       where email = ${user.email}
     `.firstOrThrow();
 
@@ -542,7 +542,7 @@ test("password", () => {
       select
         failedCount,
         round(extract(epoch from lockedUntil - now()) / 60)::int as minutes
-      from password.attempts
+      from authPassword.attempts
       where email = ${user.email}
     `.firstOrThrow();
 
@@ -571,7 +571,7 @@ test("password", () => {
     const expired = createReset(user.id);
 
     db.query`
-      update password.resets
+      update authPassword.resets
       set
         createdAt = now() - interval '2 hours',
         expiresAt = now() - interval '1 second'
