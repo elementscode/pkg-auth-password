@@ -5,9 +5,6 @@ import type { ResetEmailData } from "./models";
  * Plain values from the app's config.jsoc, passed as `config.authPassword`.
  */
 export interface AuthPasswordOptions {
-  /** The path the app routes the pages under. Links in the pages start with it. */
-  path?: string;
-
   /**
    * "open": anyone can create an account. "closed": sign-up works only while
    * no user exists, so the first person creates the owner account. The type
@@ -28,13 +25,6 @@ export interface AuthPasswordOptions {
 
   /** How long the link in a reset email works. */
   resetExpiresMinutes?: number;
-
-  /**
-   * The base URL for the link in the reset email, such as
-   * "https://app.example.com". When empty, the link uses the app's own URL
-   * for the active environment.
-   */
-  appUrl?: string;
 }
 
 /**
@@ -44,10 +34,12 @@ export interface AuthPasswordOptions {
 export interface AuthPasswordHooks {
   /**
    * Called after a correct password, before anyone is signed in. When it
-   * returns a URL, the package does not sign the user in and sends the
-   * browser to that URL, where another step, such as a two-factor code,
-   * finishes the sign in. When it returns nothing, the package signs the
-   * user in and sends the browser to auth's `afterSignIn` option.
+   * returns a challenge, such as the token of a two-factor challenge, the
+   * package does not sign the user in, and the form's answer carries the
+   * challenge: the page opens `links.nextStep(challenge)`, the app's page
+   * where another step finishes the sign in. When it returns nothing, the
+   * package signs the user in and the page opens `links.afterSignIn`. The
+   * hook returns no path and no URL.
    */
   afterPassword?: (user: User) => string | undefined | Promise<string | undefined>;
 
@@ -58,10 +50,11 @@ export interface AuthPasswordHooks {
   onSignUp?: (user: User) => unknown;
 
   /**
-   * Called when a reset link was made for a user, with what the reset email
-   * says: who it goes to, the link, and the id of the reset. The app sends
-   * its own `@email` template from it, with the package's `<ResetBody>`
-   * inside. It is called in the job worker, inside the `db.tx()` that made
+   * Called when a reset token was made for a user, with what the reset email
+   * says: who it goes to, the token, and the id of the reset. The app joins
+   * the token to the route of its reset page and its own URL, and sends its
+   * own `@email` template with the package's `<ResetBody>` inside, which
+   * takes the data and that link. It is called in the job worker, inside the `db.tx()` that made
    * the link. A throw removes the link and runs the job again, which makes
    * a new one. The forgot-password form needs this hook.
    */
@@ -69,12 +62,10 @@ export interface AuthPasswordHooks {
 }
 
 const DEFAULTS: Required<AuthPasswordOptions> = {
-  path: "/account",
   signUp: "closed",
   signUpName: true,
   firstUserRoles: [],
   resetExpiresMinutes: 60,
-  appUrl: "",
 };
 
 let options: Required<AuthPasswordOptions> = DEFAULTS;
@@ -111,8 +102,8 @@ export function authPasswordOptions(): Required<AuthPasswordOptions> {
  */
 
 /**
- * Calls the app's `afterPassword` hook and returns the URL it gave, or
- * undefined when no hook was passed or it returned nothing.
+ * Calls the app's `afterPassword` hook and returns the challenge it gave,
+ * or undefined when no hook was passed or it returned nothing.
  *
  * @server
  * @redirect to=afterPasswordAsync

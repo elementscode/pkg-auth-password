@@ -1,4 +1,5 @@
-import { FieldErrors, ValidationError } from "@elements/app";
+import { FieldErrors, ValidationError, redirect } from "@elements/app";
+import { AfterPasswordLinks, PasswordResult } from "../models";
 
 /** What a form of this package keeps while it is on screen. */
 export interface FormState<T> {
@@ -22,12 +23,33 @@ export function newFormState<T>(form: T): FormState<T> {
 }
 
 /**
+ * The address of the page that follows a correct password, from the page's
+ * own links: where a signed-in person goes, or the app's page for the step
+ * that finishes the sign in.
+ */
+export function nextAddress(result: PasswordResult, links: AfterPasswordLinks): string {
+  if (result.signedIn) {
+    return links.afterSignIn;
+  }
+
+  return links.nextStep(result.challenge);
+}
+
+/**
+ * Opens the page that follows a correct password. The server answers what
+ * happened and names no address, so the address is one of the page's links.
+ */
+export function continueTo(result: PasswordResult, links: AfterPasswordLinks): void {
+  redirect(nextAddress(result, links));
+}
+
+/**
  * What every form of this package does when it is submitted. It marks the
  * form busy, calls `send`, which calls the form's RPC function, and puts
  * the answer on the form. A thrown error is shown with showError.
  *
- * The form is no longer busy once the answer is in, whether the answer
- * carries a redirect or not, so a person who comes back to the page with
+ * The form is no longer busy once the answer is in, whether the page then
+ * opens another or not, so a person who comes back to the page with
  * the browser's Back button finds a form they can submit. With `done` true
  * the form is also marked done.
  *

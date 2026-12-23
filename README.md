@@ -25,19 +25,15 @@ default, so the section works in development as written here.
 
 ```jsoc config.jsoc
 authPassword: {
-  path: "/account",
   signUp: "closed",
   firstUserRoles: ["staff", "finance", "owner"],
-  appUrl: env("APP_URL", "http://localhost:4100"),
 },
 ```
 
-`appUrl` is the start of the link in the reset email. In production set
-`APP_URL` to the public address of the app, such as
-`https://app.example.com`. `signUp: "closed"` takes a new account only while
-no user exists, and `"open"` lets anyone create an account. The page a person
-is sent to after signing in is the `afterSignIn` key of the `auth` section,
-which `@elements/auth` reads.
+`signUp: "closed"` takes a new account only while no user exists, and
+`"open"` lets anyone create an account. No key holds a path or a URL. Where
+each page is, where a person goes after signing in and the link in the reset
+email are routes and links in the app's own code, shown below.
 
 ### Setup
 
@@ -46,6 +42,7 @@ and a value from `config.jsoc` is typed `string`, so the app casts the
 section, and `configure` checks the value when the app starts.
 
 ```ts setup/packages.ts
+import { getAppUrl } from "@elements/app";
 import config from "#config";
 import * as authPassword from "@elements/auth-password";
 import type { AuthPasswordOptions } from "@elements/auth-password";
@@ -58,10 +55,13 @@ authPassword.configure(config.authPassword as AuthPasswordOptions, {
   afterPassword: (user) => authTwoFactor.challenge(user),
 
   onResetRequested: (data) => {
+    // The app makes the link: its own URL, its reset route and the token.
+    const url = `${getAppUrl()}/account/reset/${data.token}`;
+
     email.send({
       to: data.to,
       subject: data.subject,
-      body: new ResetEmail({ layout: email.layoutData(), data }),
+      body: new ResetEmail({ layout: email.layoutData(), data, url }),
       kind: MessageKind.Transactional,
       userId: data.userId,
       idempotencyKey: `password-reset:${data.resetId}`,
@@ -74,10 +74,12 @@ authPassword.configure(config.authPassword as AuthPasswordOptions, {
 
 Each page with a form is a page of the app, which holds `<html>` and the
 app's layout. This is the reset page of `apps/services`. `shellFor`, `Shell`,
-`AuthLayout` and the favicon are files of that scaffold. The sign-in, sign-up and
-forgot pages are written the same way with `sign-in`, `SignIn` and
-`SignInData`, `sign-up`, `SignUp` and `SignUpData`, and `forgot`, `Forgot`
-and `ForgotData`.
+`AuthLayout` and the favicon are files of that scaffold. The app's template
+passes `links`: every address the package's page leads to, so the app's own
+files show where everything goes. A link left out is a compile error. The
+sign-in, sign-up and forgot pages are written the same way with `sign-in`,
+`SignIn` and `SignInData`, `sign-up`, `SignUp` and `SignUpData`, and
+`forgot`, `Forgot` and `ForgotData`. "Pages" below lists the links of each.
 
 ```ts app/pages/account/reset/index.ts
 import { Request, Response } from "@elements/app";
@@ -112,27 +114,78 @@ import { AuthLayout } from "#app/shared/templates/auth-layout";
   </head>
   <body>
     <AuthLayout>
-      <Reset {data} />
+      <Reset
+        {data}
+        links={{
+          signIn: "/account/sign-in",
+          forgot: "/account/forgot",
+          afterSignIn: "/b",
+          nextStep: (challenge) => `/account/two-factor?challenge=${challenge}`,
+        }}
+      />
     </AuthLayout>
   </body>
 </html>
 ```
 
-The sign-out page has no template. Its route calls `load`, which signs the
-person out and redirects to the sign-in page:
+`afterSignIn` is where a person goes once signed in. `nextStep` is the app's
+page for a second step, given what the `afterPassword` hook returned. An app
+with no second step is never asked for it, and passes `() => "/"`.
 
-```ts app/pages/account/sign-out/index.ts
-import { Request, Response } from "@elements/app";
-import load from "@elements/auth-password/pages/sign-out";
+The sign-in page's route sends a person who is already signed in onward.
+`load` redirects nowhere: it returns `signedIn`, and the app's route
+decides. The sign-up route is written the same way.
+
+```ts app/pages/account/sign-in/index.ts
+import { Request, Response, redirect } from "@elements/app";
+import load from "@elements/auth-password/pages/sign-in";
+import { shellFor } from "#app/shared/shell";
+import html from "./template";
 
 export default function route(req: Request, res: Response) {
-  load(req, res);
+  const data = load(req, res);
+
+  if (data.signedIn) {
+    redirect("/b");
+
+    return;
+  }
+
+  return new html({
+    shell: shellFor(req),
+    data,
+  });
 }
 ```
 
-The routes go in `index.ts`, each under the `path` key. `apps/services` has
-sign-up closed and routes no sign-up page. The sign-up route is from
-`apps/saas`, where sign-up is open.
+```ehtml app/pages/account/sign-in/template.ehtml
+<SignIn
+  {data}
+  links={{
+    forgot: "/account/forgot",
+    signUp: `/account/sign-up${data.query}`,
+    afterSignIn: "/b",
+    nextStep: (challenge) => `/account/two-factor?challenge=${challenge}`,
+  }}
+/>
+```
+
+The package has no sign-out page. The app's route calls `signOut` of
+`@elements/auth` and redirects to the page it chooses:
+
+```ts app/pages/account/sign-out/index.ts
+import { Request, Response, redirect } from "@elements/app";
+import { signOut } from "@elements/auth";
+
+export default function route(req: Request, res: Response) {
+  signOut();
+  redirect("/account/sign-in");
+}
+```
+
+The routes go in `index.ts`, at the paths the app chooses. The package does
+not know them. `apps/services` has sign-up closed and routes no sign-up
+page. The sign-up route is from `apps/saas`, where sign-up is open.
 
 ```ts index.ts
 import signIn from "#app/pages/account/sign-in";
@@ -164,15 +217,18 @@ under the name of the signed-in person:
 
 `afterPassword` is called after a correct password, before anyone is signed
 in. In the `configure` call above it asks `@elements/auth-two-factor` whether
-the user has an authenticator app: `challenge` returns the address of the
-code page for a user who has one, and nothing for a user who has none.
+the user has an authenticator app: `challenge` returns a challenge token for
+a user who has one, and nothing for a user who has none. The form's answer
+carries the token, and the page opens `links.nextStep(token)`, the address
+of the app's code page. The hook returns no path and no URL.
 Without `@elements/auth-two-factor`, leave `afterPassword` out.
 
 `onResetRequested` is called with the data of the reset email when a reset
-link was made. The forgot-password form needs this hook. The app sends its
-own `@email` template from the data: the package's `<ResetBody>` inside the
-layout of `@elements/email`. The call is in the `configure` call above, and
-this is the template:
+token was made. The forgot-password form needs this hook. The data holds the
+token and no link. The app makes the link from `getAppUrl()`, the route of
+its reset page and `data.token`, and sends its own `@email` template: the
+package's `<ResetBody>` inside the layout of `@elements/email`. The call is
+in the `configure` call above, and this is the template:
 
 ```ehtml app/emails/reset/index.ehtml
 import "./style.css";
@@ -191,13 +247,14 @@ import { Layout } from "@elements/email/emails/layout/template";
 <html lang="en" (
   layout: LayoutData,
   data: ResetEmailData,
+  url: string,
 )>
   <head>
     <title>{data.subject}</title>
   </head>
   <body class="email reset">
     <Layout data={layout}>
-      <ResetBody {data} />
+      <ResetBody {data} {url} />
     </Layout>
   </body>
 </html>
@@ -261,18 +318,18 @@ configure(opts?: AuthPasswordOptions, hooks?: AuthPasswordHooks): void
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `path` | `string` | `"/account"` | The path the app routes the pages under. Links in the pages start with it. |
 | `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
 | `signUpName` | `boolean` | `true` | `true`: the sign-up form asks for a name, and `signUp` refuses a blank one. `false`: the form has an email field and a password field, and a new user's name is `""`. |
 | `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
 | `resetExpiresMinutes` | `number` | `60` | How long a reset link works. |
-| `appUrl` | `string` | `""` | The base URL of the link in the reset email. When empty, the link starts with the app's URL for the active environment, from `getAppUrl()`. |
+
+No option holds a path or a URL.
 
 | Hook | Type | Meaning |
 |---|---|---|
-| `afterPassword` | `(user: User) => string \| undefined \| Promise<string \| undefined>` | Called after a correct password, before anyone is signed in. When it returns a URL, the package does not sign the user in and redirects to that URL. When it returns nothing, the package calls `auth.signIn(user.id)` and redirects to the `afterSignIn` option of `@elements/auth`. |
+| `afterPassword` | `(user: User) => string \| undefined \| Promise<string \| undefined>` | Called after a correct password, before anyone is signed in. When it returns a challenge, such as the token of a two-factor challenge, the package does not sign the user in, and the form's answer is `{ signedIn: false, challenge }`: the page opens `links.nextStep(challenge)`. When it returns nothing, the package calls `auth.signIn(user.id)`, the answer is `{ signedIn: true, challenge: "" }`, and the page opens `links.afterSignIn`. It returns no path and no URL. |
 | `onSignUp` | `(user: User) => unknown` | Called after an account is created, in the same `db.tx()`. A throw removes the account. |
-| `onResetRequested` | `(data: ResetEmailData) => unknown` | Called when a reset link was made for a user, with the data of the reset email. The app sends its own `@email` template from the data. It is called in the job worker, in the `db.tx()` that made the link. A throw removes the link and fails the job, and the job runs again and makes a new link. The forgot-password form needs this hook: without it `requestReset` throws. |
+| `onResetRequested` | `(data: ResetEmailData) => unknown` | Called when a reset token was made for a user, with the data of the reset email. The app makes the link from `getAppUrl()`, its reset route and `data.token`, and sends its own `@email` template. It is called in the job worker, in the `db.tx()` that made the token. A throw removes the token and fails the job, and the job runs again and makes a new one. The forgot-password form needs this hook: without it `requestReset` throws. |
 
 A hook may query the database. The package awaits each hook.
 
@@ -288,17 +345,19 @@ All have the `@server` build tag. Import them from `@elements/auth-password`.
 | `signUp({ email, name, password }): User` | Creates a user with a password. Throws `ForbiddenError` when sign-up is closed and a user exists. An email that is already a user throws a `ValidationError` whose message for `email` is `EMAIL_TAKEN`. Signs nobody in. |
 | `canSignUp(): boolean` | True when `signUp` takes a new account. |
 | `requestReset(email): void` | Schedules a `SendResetJob` for the address and does nothing else. The job makes a reset link when the address is an active user and calls `onResetRequested`. The request does the same work for every address, so neither its answer nor the time it takes says whether the email exists. |
-| `resetEmailData(userId): ResetEmailData` | Makes a reset link for a user and returns the data of its email. An app calls it to send a reset email that no person asked for on the forgot-password form. Throws a `NotFoundError` for an id that is not a user. |
+| `resetEmailData(userId): ResetEmailData` | Makes a reset token for a user and returns the data of its email, from which the app makes the link. An app calls it to send a reset email that no person asked for on the forgot-password form. Throws a `NotFoundError` for an id that is not a user. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
-| `resetPassword(token, password): User` | Sets the new password. A token works once. The user's other unused links stop working. Clears the lock and ends every session of the user. Signs nobody in. The reset form then continues as a sign in does: it signs the person in on that device, or sends them to the second step when `afterPassword` returns a URL. |
-| `submitSignIn(form): string` | What the sign-in form does. Returns the URL the browser goes to next. |
-| `submitSignUp(form): string` | What the sign-up form does. Returns the URL the browser goes to next. |
+| `resetPassword(token, password): User` | Sets the new password. A token works once. The user's other unused links stop working. Clears the lock and ends every session of the user. Signs nobody in. The reset form then continues as a sign in does: it signs the person in on that device, or answers with the challenge of the second step when `afterPassword` returns one. |
+| `submitSignIn(form): PasswordResult` | What the sign-in form does. Returns `{ signedIn, challenge }`: whether the person is signed in, or the challenge of the step that finishes the sign in. It returns no address. |
+| `submitSignUp(form): PasswordResult` | What the sign-up form does. Returns what `submitSignIn` returns. |
 | `submitForgot(form): void` | What the forgot form does. |
 
 ## Emails
 
-The app sends the reset email. The package makes the link, gives the app the
-data of the email, and exports the content of the email as a template.
+The app sends the reset email. The package makes the token, gives the app
+the data of the email, and exports the content of the email as a template.
+The app makes the link, because only the app knows its URL and the route of
+its reset page.
 
 `requestReset` schedules `SendResetJob`, in `src/jobs/send-reset.ts`, with
 the address. The job worker runs the job. The job looks the address up, makes
@@ -325,14 +384,14 @@ to open. When a link is used, the user's other links stop working.
 | `to` | The user's email address. |
 | `name` | The user's name. |
 | `subject` | `Reset your password` |
-| `url` | The link to the page that takes the new password. It is absolute: it starts with the `appUrl` option, or with `getAppUrl()` when `appUrl` is empty. |
+| `token` | The token of the reset. The app joins it to `getAppUrl()` and the route of its reset page, such as `/account/reset/<token>`. The reset page's `load` reads it from `req.params.token`. |
 | `minutes` | The `resetExpiresMinutes` option. |
 | `userId` | The id of the user in `auth.users`. |
 | `resetId` | The id of the row in `authPassword.resets`. Each link has its own, so an app that must send an email once keys the send on it. |
 
 `<ResetBody>` is exported from
-`@elements/auth-password/emails/reset/template` and takes one attribute,
-`data`, a `ResetEmailData`. It draws the subject as a heading, a greeting
+`@elements/auth-password/emails/reset/template` and takes two attributes:
+`data`, a `ResetEmailData`, and `url`, the absolute link the app made. It draws the subject as a heading, a greeting
 with the name, the sentence about the link, the link, and the sentence for a
 person who did not ask. It has no `<html>`. The link has the class
 `auth-password-reset-button`, which the template's own stylesheet styles.
@@ -347,8 +406,9 @@ The package has no `<html>` page and no router. Each page is a folder with a
 `load` function and a template, and the app routes it from a page of its own.
 `load(req, res)` is the default export of `@elements/auth-password/pages/<folder>`, and
 the data type is exported from the same file. The tag is exported from
-`@elements/auth-password/pages/<folder>/template` and takes one attribute, `data`. Each
-data type has a `title` for the app's `<title>`.
+`@elements/auth-password/pages/<folder>/template` and takes two attributes, `data`
+and `links`. Each data type has a `title` for the app's `<title>`. The links
+type is exported beside the data type, and every member is required.
 
 Every page is public, so no `load` calls `authorize`.
 
@@ -356,13 +416,29 @@ Each template draws its heading with `PageHeader` from `@elements/ui`,
 from `data.title`, its fields in a `FormSection` and its submit button in a
 `FormFooter`.
 
-| Page folder | Tag | Data type | Path an app routes it at | What `load` checks |
-|---|---|---|---|---|
-| `pages/sign-in` | `<SignIn>` | `SignInData` | `<path>/sign-in` | Redirects a signed-in user to auth's `afterSignIn`. |
-| `pages/sign-up` | `<SignUp>` | `SignUpData` | `<path>/sign-up` | Redirects a signed-in user to auth's `afterSignIn`. |
-| `pages/forgot` | `<Forgot>` | `ForgotData` | `<path>/forgot` | Nothing. |
-| `pages/reset` | `<Reset>` | `ResetData` | `<path>/reset/:token` | Whether the token in `req.params.token` can still be used. |
-| `pages/sign-out` | none | none | `<path>/sign-out` | Signs the user out and redirects to `<path>/sign-in`. |
+The paths in the table are examples. The app's routes decide them.
+
+| Page folder | Tag | Data type | Links type | Path an app routes it at | What `load` checks |
+|---|---|---|---|---|---|
+| `pages/sign-in` | `<SignIn>` | `SignInData` | `SignInLinks` | `/account/sign-in` | Whether a person is already signed in, returned as `signedIn`. It redirects nowhere. |
+| `pages/sign-up` | `<SignUp>` | `SignUpData` | `SignUpLinks` | `/account/sign-up` | Whether a person is already signed in, returned as `signedIn`. It redirects nowhere. |
+| `pages/forgot` | `<Forgot>` | `ForgotData` | `ForgotLinks` | `/account/forgot` | Nothing. |
+| `pages/reset` | `<Reset>` | `ResetData` | `ResetLinks` | `/account/reset/:token` | Whether the token in `req.params.token` can still be used. |
+
+| Links type | Member | Type | Where it leads |
+|---|---|---|---|
+| `SignInLinks` | `forgot` | `string` | The app's forgot-password page. |
+| `SignInLinks` | `signUp` | `string` | The app's sign-up page. |
+| `SignUpLinks` | `signIn` | `string` | The app's sign-in page. |
+| `ForgotLinks` | `signIn` | `string` | The app's sign-in page. |
+| `ResetLinks` | `signIn` | `string` | The app's sign-in page. |
+| `ResetLinks` | `forgot` | `string` | The app's forgot-password page. |
+| `SignInLinks`, `SignUpLinks`, `ResetLinks` | `afterSignIn` | `string` | Where a person goes once signed in. |
+| `SignInLinks`, `SignUpLinks`, `ResetLinks` | `nextStep` | `(challenge: string) => string` | The app's page for the step that finishes a sign in, given what `afterPassword` returned. |
+
+The last two are `AfterPasswordLinks`, exported from
+`@elements/auth-password/models`. The package has no sign-out page: the
+app's route calls `signOut` of `@elements/auth` and redirects.
 
 Each form shows a message under the field it belongs to. The line for the
 message is part of the field before any message is shown, so a message moves
@@ -380,14 +456,14 @@ When the sign-up email already has an account, the email field shows
 sign-in page.
 
 `SignInData` and `SignUpData` have `query`, the query string of the page's
-address. The links between the sign-in page and the sign-up page end with
-it, so an app that carries a value in the address, such as `?plan=team`,
-finds it in the address of the page a person switches to.
+address. An app that carries a value in the address, such as `?plan=team`,
+ends the `signUp` and `signIn` links it passes with `data.query`, and finds
+the value in the address of the page a person switches to.
 
 `<SignIn>` and `<SignUp>` have a `note` slot, drawn under the submit button:
 
 ```ehtml
-<SignUp {data}>
+<SignUp {data} {links}>
   <p slot="note" class="hint">Next you enter your card at Stripe.</p>
 </SignUp>
 ```
@@ -395,7 +471,7 @@ finds it in the address of the page a person switches to.
 A form that is submitted twice before the server answers is sent once. A
 person who signed up, went back in the browser and submits the sign-up form
 again is already signed in with that email: `submitSignUp` makes no second
-account and returns the URL a sign in leads to.
+account and answers that the person is signed in.
 
 `SignInData` has `email` and `password`, which fill the form when the page
 opens. `load` returns both as `""`. An app sets them from a development-only
@@ -408,3 +484,16 @@ config value before it renders, so a local sign in is ready to submit.
 they are exported, so an app's own page can call them. An app with a demo
 sign-in card calls `signInWithPassword({ email, password })` from the card's
 button. It runs every step of a sign in, the `afterPassword` hook included.
+
+None of them sends the browser anywhere. `signInWithPassword`,
+`signUpWithPassword` and `chooseNewPassword` return a `PasswordResult`,
+`{ signedIn: boolean; challenge: string }`, and the page that called opens
+one of its own links: `links.afterSignIn` when `signedIn` is true, and
+`links.nextStep(challenge)` otherwise. An app's own page that calls one of
+them does the same with `redirect()` from `@elements/app`:
+
+```ts
+const result = signInWithPassword({ email, password });
+
+redirect(result.signedIn ? "/b" : `/account/two-factor?challenge=${result.challenge}`);
+```

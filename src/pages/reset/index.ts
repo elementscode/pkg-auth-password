@@ -1,14 +1,23 @@
 import { Request, Response } from "@elements/app";
-import { authPasswordOptions } from "../../configure";
+import type { AfterPasswordLinks } from "../../models";
 import { resetIsValid } from "../../services";
+
+/**
+ * The addresses the page a reset link opens links to. The app's page passes
+ * them to `<Reset>` as `links`, so the app's routes decide every one.
+ */
+export interface ResetLinks extends AfterPasswordLinks {
+  /** The app's sign-in page. */
+  signIn: string;
+
+  /** The app's forgot-password page, where a person asks for a new link. */
+  forgot: string;
+}
 
 /** What the page a reset link opens shows. */
 export interface ResetData {
   /** The page's title, for the app's <title>. */
   title: string;
-
-  /** The path the app routes the package's pages under. Links start with it. */
-  path: string;
 
   /** The token from the address of the page. */
   token: string;
@@ -26,7 +35,6 @@ export default function load(req: Request, res: Response): ResetData {
 
   return {
     title: "Choose a New Password",
-    path: authPasswordOptions().path,
     token,
     valid: resetIsValid(token),
   };

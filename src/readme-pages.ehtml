@@ -1,0 +1,57 @@
+import { redirect } from "@elements/app";
+import { ResetBody } from "./emails/reset/template";
+import type { ResetEmailData } from "./models";
+import type { ResetData } from "./pages/reset";
+import { Reset } from "./pages/reset/template";
+import type { SignInData } from "./pages/sign-in";
+import { SignIn } from "./pages/sign-in/template";
+import type { SignUpData, SignUpLinks } from "./pages/sign-up";
+import { SignUp } from "./pages/sign-up/template";
+import { signInWithPassword } from "./rpc";
+
+/*
+ * The README's examples of the app's pages, written here so the build type
+ * checks them. src/readme.test.ts renders each one. The links are the ones
+ * the README prints.
+ */
+
+/** The README's call of a form's `@rpc` function from an app's own page. */
+export function readmeSignIn(email: string, password: string): void {
+  const result = signInWithPassword({ email, password });
+
+  redirect(result.signedIn ? "/b" : `/account/two-factor?challenge=${result.challenge}`);
+}
+
+<ReadmeReset (data: ResetData)>
+  <Reset
+    {data}
+    links={{
+      signIn: "/account/sign-in",
+      forgot: "/account/forgot",
+      afterSignIn: "/b",
+      nextStep: (challenge) => `/account/two-factor?challenge=${challenge}`,
+    }}
+  />
+</ReadmeReset>
+
+<ReadmeSignIn (data: SignInData)>
+  <SignIn
+    {data}
+    links={{
+      forgot: "/account/forgot",
+      signUp: `/account/sign-up${data.query}`,
+      afterSignIn: "/b",
+      nextStep: (challenge) => `/account/two-factor?challenge=${challenge}`,
+    }}
+  />
+</ReadmeSignIn>
+
+<ReadmeSignUp (data: SignUpData, links: SignUpLinks)>
+  <SignUp {data} {links}>
+    <p slot="note" class="hint">Next you enter your card at Stripe.</p>
+  </SignUp>
+</ReadmeSignUp>
+
+<ReadmeResetEmail (data: ResetEmailData, url: string)>
+  <ResetBody {data} {url} />
+</ReadmeResetEmail>

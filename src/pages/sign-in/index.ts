@@ -1,16 +1,34 @@
-import { Request, Response, redirect } from "@elements/app";
-import { currentUser, authOptions } from "@elements/auth";
-import { authPasswordOptions } from "../../configure";
+import { Request, Response } from "@elements/app";
+import { currentUser } from "@elements/auth";
+import type { AfterPasswordLinks } from "../../models";
 import { canSignUp } from "../../services";
 import { pageQuery } from "../query";
+
+/**
+ * The addresses the sign-in page links to. The app's page passes them to
+ * `<SignIn>` as `links`, so the app's routes decide every one.
+ */
+export interface SignInLinks extends AfterPasswordLinks {
+  /** The app's forgot-password page. */
+  forgot: string;
+
+  /**
+   * The app's sign-up page. An app that carries a value in the address,
+   * such as the plan a person chose, ends it with `data.query`.
+   */
+  signUp: string;
+}
 
 /** What the sign-in page shows. */
 export interface SignInData {
   /** The page's title, for the app's <title>. */
   title: string;
 
-  /** The path the app routes the package's pages under. Links start with it. */
-  path: string;
+  /**
+   * True when the person who opened the page is already signed in. The
+   * app's route reads it and redirects to where its signed-in people go.
+   */
+  signedIn: boolean;
 
   /** True when the sign-up page takes a new account. */
   canSignUp: boolean;
@@ -21,24 +39,23 @@ export interface SignInData {
   /** The password the form starts with. `load` returns "". */
   password: string;
 
-  /** The query string of the page's address, such as "?plan=team", or "". The link to the sign-up page ends with it. */
+  /**
+   * The query string of the page's address, such as "?plan=team", or "".
+   * The app's page adds it to the links it passes when the next page needs
+   * what the address carries.
+   */
   query: string;
 }
 
 /**
- * Loads the sign-in page. The page is public, so it calls no `authorize`. A
- * person who is already signed in is sent on to auth's `afterSignIn`
- * path. It has a route's signature, so it can call redirect(), throw a
- * not-found error, or set a status, cookie or header.
+ * Loads the sign-in page. The page is public, so it calls no `authorize`.
+ * It redirects nowhere: for a person who is already signed in `signedIn`
+ * is true, and the app's route sends them on.
  */
 export default function load(req: Request, res: Response): SignInData {
-  if (currentUser()) {
-    redirect(authOptions().afterSignIn);
-  }
-
   return {
     title: "Sign In",
-    path: authPasswordOptions().path,
+    signedIn: currentUser() !== undefined,
     canSignUp: canSignUp(),
     email: "",
     password: "",

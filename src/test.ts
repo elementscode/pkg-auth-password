@@ -17,6 +17,8 @@ import { ResetBody } from "./emails/reset/template";
 import { hashPassword, verifyHash } from "./hash";
 import { SendResetJob } from "./jobs/send-reset";
 import { EMAIL_TAKEN, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, ResetEmailData } from "./models";
+import loadForgot from "./pages/forgot";
+import { Forgot } from "./pages/forgot/template";
 import loadReset from "./pages/reset";
 import { Reset } from "./pages/reset/template";
 import loadSignIn from "./pages/sign-in";
@@ -36,11 +38,23 @@ import {
   submitSignUp,
   verifyPassword,
 } from "./services";
-import { createReset, deliverReset, resetEmailData, resetUrl } from "./resets";
-import { submitForm, newFormState } from "./templates/form";
+import { createReset, deliverReset, resetEmailData } from "./resets";
+import { nextAddress, submitForm, newFormState } from "./templates/form";
 
 const GOOD = "correct horse battery";
 const OTHER = "another long password";
+
+/* Links no page of the package could make itself: a test that finds only
+   these in a page knows every link came from `links`. */
+const AFTER = { afterSignIn: "/x/home", nextStep: (challenge: string) => `/x/code?c=${challenge}` };
+const SIGN_IN_LINKS = { ...AFTER, forgot: "/x/forgot-it", signUp: "/x/join?plan=team" };
+const SIGN_UP_LINKS = { ...AFTER, signIn: "/x/enter" };
+const RESET_LINKS = { ...AFTER, signIn: "/x/enter", forgot: "/x/forgot-it" };
+
+/* Every address a page links to, in the order of the page. */
+function hrefs(page: string): string[] {
+  return [...page.matchAll(/href='([^']*)'/g)].map((match) => match[1].replace(/&amp;/g, "&"));
+}
 
 /* An email no other test file uses, so two files never wait on one row. */
 function uniqueEmail(name: string): string {
@@ -61,11 +75,6 @@ function resetCount(userId: string): number {
     from authPassword.resets
     where userId = ${userId}
   `.firstOrThrow().n;
-}
-
-/* The token at the end of a reset link. */
-function tokenOf(url: string): string {
-  return url.slice(url.lastIndexOf("/") + 1);
 }
 
 /* How many SendResetJob rows are scheduled for an address. */
@@ -347,11 +356,11 @@ test("password", () => {
     equal(sent.map((data) => data.to), [user.email]);
   });
 
-  test("the onResetRequested hook is given who the email goes to, the link and the id of each reset", () => {
+  test("the onResetRequested hook is given who the email goes to, the token and the id of each reset", () => {
     const sent: ResetEmailData[] = [];
 
     // The hook answers late, as one that writes to the database does.
-    configure({ appUrl: "https://app.example.test" }, {
+    configure({}, {
       onResetRequested: async (data) => {
         await Promise.resolve();
 
@@ -371,28 +380,21 @@ test("password", () => {
 
     const [first, second] = sent;
 
-    equal(Object.keys(first).sort(), ["minutes", "name", "resetId", "subject", "to", "url", "userId"]);
+    // The data holds a token and no link: the app joins the token to its own route.
+    equal(Object.keys(first).sort(), ["minutes", "name", "resetId", "subject", "to", "token", "userId"]);
+    equal(first.token.includes("/"), false);
     equal(first.to, user.email);
     equal(first.name, "Grace <Hopper>");
     equal(first.subject, "Reset your password");
     equal(first.minutes, 60);
     equal(first.userId, user.id);
-    equal(first.url.startsWith("https://app.example.test/account/reset/"), true);
 
-    // A second link does not stop the first, and each email has the id of its own row.
-    equal(resetIsValid(tokenOf(first.url)), true);
-    equal(resetIsValid(tokenOf(second.url)), true);
-    equal(first.resetId, resetIdOf(tokenOf(first.url)));
-    equal(second.resetId, resetIdOf(tokenOf(second.url)));
+    // A second token does not stop the first, and each email has the id of its own row.
+    equal(resetIsValid(first.token), true);
+    equal(resetIsValid(second.token), true);
+    equal(first.resetId, resetIdOf(first.token));
+    equal(second.resetId, resetIdOf(second.token));
     equal(first.resetId === second.resetId, false);
-  });
-
-  test("with no appUrl, the link starts with the app's own URL", () => {
-    const user = makeUser("katherine");
-
-    configure();
-
-    equal(/^https?:\/\/[^/]+\/account\/reset\//.test(resetEmailData(user.id).url), true);
   });
 
   test("an onResetRequested hook that fails after a wait fails the job and removes the link", () => {
@@ -413,39 +415,38 @@ test("password", () => {
     equal(resetCount(user.id), 0);
   });
 
-  test("resetEmailData makes a link for a user, and refuses an id that is not a user", () => {
+  test("resetEmailData makes a token for a user, and refuses an id that is not a user", () => {
     const user = makeUser("ada");
 
-    configure({ path: "/login", appUrl: "https://app.example.test/", resetExpiresMinutes: 30 });
+    configure({ resetExpiresMinutes: 30 });
 
     const data = resetEmailData(user.id);
-    const url = resetUrl("TOKEN");
 
     configure();
 
-    equal(url, "https://app.example.test/login/reset/TOKEN");
-    equal(data.url.startsWith("https://app.example.test/login/reset/"), true);
     equal(data.to, user.email);
     equal(data.minutes, 30);
-    equal(resetIsValid(tokenOf(data.url)), true);
-    equal(data.resetId, resetIdOf(tokenOf(data.url)));
+    equal(resetIsValid(data.token), true);
+    equal(data.resetId, resetIdOf(data.token));
     equal(throws(() => resetEmailData("00000000-0000-7000-8000-000000000000")) instanceof NotFoundError, true);
   });
 
-  test("the reset email's body holds the link, the name and how long the link works, and no <html>", () => {
+  test("the reset email's body holds the link the app gives it, the name and how long the link works, and no <html>", () => {
     const data: ResetEmailData = {
       to: "dennis@password.test",
       name: "Dennis",
       subject: "Reset your password",
-      url: "https://app.example.test/account/reset/TOKEN",
+      token: "TOKEN",
       minutes: 45,
       userId: "00000000-0000-7000-8000-000000000001",
       resetId: "00000000-0000-7000-8000-000000000002",
     };
 
-    const body = new ResetBody({ data }).toHtml();
+    // The app makes the link from its own URL, its route and the token.
+    const url = `https://app.example.test/choose/${data.token}`;
+    const body = new ResetBody({ data, url }).toHtml();
 
-    equal(body.includes(`href='${data.url}'`), true);
+    equal([...body.matchAll(/href='([^']*)'/g)].map((match) => match[1]), [url]);
     equal(body.includes("Dennis"), true);
     equal(body.includes("45"), true);
     equal(body.includes("<html"), false);
@@ -609,30 +610,28 @@ test("password", () => {
     const user = makeUser("frances");
     const token = createReset(user.id);
 
-    auth.configure({ afterSignIn: "/home" });
     configure({}, { afterPassword: () => undefined });
 
     const next = submitReset({ token, password: OTHER });
 
     configure();
-    auth.configure();
 
-    equal(next, "/home");
+    equal(next, { signedIn: true, challenge: "" });
     equal(currentUser()?.id, user.id);
     equal(verifyPassword(user.email, OTHER)?.id, user.id);
   });
 
-  test("the reset form signs nobody in when afterPassword returns a URL, so a reset link does not skip the second step", () => {
+  test("the reset form signs nobody in when afterPassword returns a challenge, so a reset link does not skip the second step", () => {
     const user = makeUser("jean");
     const token = createReset(user.id);
 
-    configure({}, { afterPassword: () => "/account/two-factor" });
+    configure({}, { afterPassword: () => "CHALLENGE" });
 
     const next = submitReset({ token, password: OTHER });
 
     configure();
 
-    equal(next, "/account/two-factor");
+    equal(next, { signedIn: false, challenge: "CHALLENGE" });
     equal(session.isLoggedIn(), false);
     equal(verifyPassword(user.email, OTHER)?.id, user.id);
   });
@@ -640,19 +639,17 @@ test("password", () => {
   test("submitSignIn signs the user in when afterPassword returns nothing", () => {
     const user = makeUser("john");
 
-    auth.configure({ afterSignIn: "/home" });
     configure({}, { afterPassword: () => undefined });
 
     const next = submitSignIn({ email: user.email, password: GOOD });
 
     configure();
-    auth.configure();
 
-    equal(next, "/home");
+    equal(next, { signedIn: true, challenge: "" });
     equal(currentUser()?.id, user.id);
   });
 
-  test("submitSignIn does not sign the user in when afterPassword returns a URL", () => {
+  test("submitSignIn does not sign the user in when afterPassword returns a challenge", () => {
     const user = makeUser("radia");
     const seen: string[] = [];
 
@@ -661,7 +658,7 @@ test("password", () => {
         // A hook that queries is made async by the build, and is awaited.
         seen.push(findUser(checked.id)?.id ?? "");
 
-        return "/account/two-factor";
+        return "CHALLENGE";
       },
     });
 
@@ -669,7 +666,7 @@ test("password", () => {
 
     configure();
 
-    equal(next, "/account/two-factor");
+    equal(next, { signedIn: false, challenge: "CHALLENGE" });
     equal(seen, [user.id]);
     equal(session.isLoggedIn(), false);
   });
@@ -693,7 +690,7 @@ test("password", () => {
 
     configure();
 
-    equal(next, "/");
+    equal(next, { signedIn: true, challenge: "" });
     equal(currentUser()?.email, email);
   });
 
@@ -710,7 +707,7 @@ test("password", () => {
 
     configure();
 
-    equal(again, "/");
+    equal(again, { signedIn: true, challenge: "" });
     equal(currentUser()?.id, first?.id);
   });
 
@@ -731,7 +728,7 @@ test("password", () => {
 
     const user = signUp({ email: uniqueEmail("nameless"), name: "", password: GOOD });
     const data = loadSignUp({} as Request, {} as Response);
-    const html = new SignUp({ data }).toHtml();
+    const html = new SignUp({ data, links: SIGN_UP_LINKS }).toHtml();
 
     configure();
 
@@ -746,7 +743,8 @@ test("password", () => {
     const token = createReset(user.id);
     const res = {} as Response;
 
-    configure({ path: "/login", signUp: "open" });
+    configure({ signUp: "open" });
+    session.logout();
 
     const signInData = loadSignIn({} as Request, res);
     const signUpData = loadSignUp({} as Request, res);
@@ -756,36 +754,72 @@ test("password", () => {
 
     configure();
 
-    equal(signInData, { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "", query: "" });
-    equal(signUpData, { title: "Create an Account", path: "/login", open: true, askName: true, query: "" });
+    equal(signInData, { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "" });
+    equal(signUpData, { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" });
     equal(withQuery.query, "?plan=team");
-    equal(valid, { title: "Choose a New Password", path: "/login", token, valid: true });
+    equal(valid, { title: "Choose a New Password", token, valid: true });
     equal(invalid.valid, false);
+    equal(loadForgot({} as Request, res), { title: "Reset Your Password" });
   });
 
-  test("the sign-in and sign-up pages link to each other with the query string of the page", () => {
-    const signIn = { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "", query: "?plan=team" };
-    const signUp = { title: "Create an Account", path: "/login", open: true, askName: true, query: "?plan=team" };
+  test("the sign-in and sign-up loads say a person is already signed in, and redirect nowhere", () => {
+    const user = makeUser("signed");
+    const res = {} as Response;
 
-    equal(new SignIn({ data: signIn }).toHtml().includes("href='/login/sign-up?plan=team'"), true);
-    equal(new SignUp({ data: signUp }).toHtml().includes("href='/login/sign-in?plan=team'"), true);
+    signIn(user.id);
+
+    const signInData = loadSignIn({} as Request, res);
+    const signUpData = loadSignUp({} as Request, res);
+
+    session.logout();
+
+    equal(signInData.signedIn, true);
+    equal(signUpData.signedIn, true);
+    equal(loadSignIn({} as Request, res).signedIn, false);
   });
 
-  test("the page templates link under the path option", () => {
-    const signInData = { title: "Sign In", path: "/login", canSignUp: true, email: "", password: "", query: "" };
-    const signInHtml = new SignIn({ data: signInData }).toHtml();
-    const noSignUp = new SignIn({ data: { ...signInData, canSignUp: false } }).toHtml();
-    const closedData = { title: "Create an Account", path: "/login", open: false, askName: true, query: "" };
-    const closed = new SignUp({ data: closedData }).toHtml();
-    const expired = new Reset({ data: { title: "Choose a New Password", path: "/login", token: "x", valid: false } }).toHtml();
+  test("every link of the sign-in page is one the app passed in links", () => {
+    const data = { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "?plan=team" };
+    const html = new SignIn({ data, links: SIGN_IN_LINKS }).toHtml();
+    const noSignUp = new SignIn({ data: { ...data, canSignUp: false }, links: SIGN_IN_LINKS }).toHtml();
 
-    equal(signInHtml.includes("/login/forgot"), true);
-    equal(signInHtml.includes("/login/sign-up"), true);
-    equal(noSignUp.includes("/login/sign-up"), false);
+    equal(hrefs(html), ["/x/forgot-it", "/x/join?plan=team"]);
+    equal(hrefs(noSignUp), ["/x/forgot-it"]);
+  });
+
+  test("every link of the sign-up page is one the app passed in links", () => {
+    const data = { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" };
+    const html = new SignUp({ data, links: SIGN_UP_LINKS }).toHtml();
+    const closed = new SignUp({ data: { ...data, open: false }, links: SIGN_UP_LINKS }).toHtml();
+
+    equal(hrefs(html), ["/x/enter"]);
+    equal(hrefs(closed), ["/x/enter"]);
     equal(closed.includes("Sign-up is closed"), true);
     equal(closed.includes("<form"), false);
+  });
+
+  test("every link of the reset page is one the app passed in links", () => {
+    const data = { title: "Choose a New Password", token: "x", valid: true };
+    const html = new Reset({ data, links: RESET_LINKS }).toHtml();
+    const expired = new Reset({ data: { ...data, valid: false }, links: RESET_LINKS }).toHtml();
+
+    equal(hrefs(html), ["/x/enter"]);
+    equal(hrefs(expired), ["/x/enter", "/x/forgot-it"]);
     equal(expired.includes("not valid or has expired"), true);
     equal(expired.includes("<form"), false);
+  });
+
+  test("every link of the forgot page is one the app passed in links", () => {
+    const html = new Forgot({ data: { title: "Reset Your Password" }, links: { signIn: "/x/enter" } }).toHtml();
+
+    equal(hrefs(html), ["/x/enter"]);
+  });
+
+  test("a form opens afterSignIn for a signed-in person and the next step for a challenge, both from links", () => {
+    const links = { afterSignIn: "/x/home", nextStep: (challenge: string) => `/x/code?c=${challenge}` };
+
+    equal(nextAddress({ signedIn: true, challenge: "" }, links), "/x/home");
+    equal(nextAddress({ signedIn: false, challenge: "abc" }, links), "/x/code?c=abc");
   });
 
   test("submitForm leaves a form that redirects no longer busy, marks a form that stays done, and shows a thrown error", async () => {

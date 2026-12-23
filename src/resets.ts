@@ -1,4 +1,4 @@
-import { NotFoundError, db, getAppUrl } from "@elements/app";
+import { NotFoundError, db } from "@elements/app";
 import { User, findUser, findUserByEmail, hashToken, newToken } from "@elements/auth";
 import { authPasswordOptions, reportResetRequested } from "./configure";
 import { ResetEmailData } from "./models";
@@ -51,21 +51,8 @@ export function createReset(userId: string): string {
   return addReset(userId).token;
 }
 
-/**
- * The link in a reset email, which is absolute. It starts with the `appUrl`
- * option, or with the app's own URL for the active environment when the
- * option is empty.
- *
- * @server
- */
-export function resetUrl(token: string): string {
-  const options = authPasswordOptions();
-  const base = options.appUrl || getAppUrl();
-
-  return `${base.replace(/\/+$/, "")}${options.path}/reset/${token}`;
-}
-
-/* Makes a reset link for a user and returns what its email says. */
+/* Makes a reset token for a user and returns what its email says. The app
+   makes the link: it joins the token to its own URL and its reset route. */
 function newResetEmail(user: User): ResetEmailData {
   const reset = addReset(user.id);
 
@@ -73,7 +60,7 @@ function newResetEmail(user: User): ResetEmailData {
     to: user.email,
     name: user.name,
     subject: RESET_SUBJECT,
-    url: resetUrl(reset.token),
+    token: reset.token,
     minutes: authPasswordOptions().resetExpiresMinutes,
     userId: user.id,
     resetId: reset.id,
@@ -81,8 +68,9 @@ function newResetEmail(user: User): ResetEmailData {
 }
 
 /**
- * Makes a reset link for a user and returns the data of its email, which
- * `<ResetBody>` draws. An app calls it to send a reset email of its own
+ * Makes a reset token for a user and returns the data of its email, which
+ * `<ResetBody>` draws with the link the app makes from the token. An app
+ * calls it to send a reset email of its own
  * accord, such as for a user an owner has just added. Throws a
  * NotFoundError for an id that is not a user.
  *

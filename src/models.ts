@@ -27,8 +27,13 @@ export interface ResetEmailData {
   /** The subject of the email, which `<ResetBody>` also draws as its heading. */
   subject: string;
 
-  /** The link that opens the page to choose a new password. It is absolute. */
-  url: string;
+  /**
+   * The token of the reset. The app joins it to its own URL and the route of
+   * its reset page, such as `${getAppUrl()}/account/reset/${token}`, and
+   * passes that link to `<ResetBody>` as `url`. The page's `load` reads the
+   * token from `req.params.token`.
+   */
+  token: string;
 
   /** How many minutes the link works for. */
   minutes: number;
@@ -41,6 +46,39 @@ export interface ResetEmailData {
    * so an app that must send a message once keys the send on it.
    */
   resetId: string;
+}
+
+/**
+ * What a form that finishes with a correct password answers: the sign-in
+ * form, the sign-up form and the form that chooses a new password. The
+ * page reads it and opens one of its `links`.
+ */
+export interface PasswordResult {
+  /** True when the person is now signed in. The page opens `links.afterSignIn`. */
+  signedIn: boolean;
+
+  /**
+   * What the app's `afterPassword` hook returned when another step finishes
+   * the sign in, such as the token of a two-factor challenge. The page
+   * opens `links.nextStep(challenge)`. It is "" when `signedIn` is true.
+   */
+  challenge: string;
+}
+
+/**
+ * The two addresses a page opens after a correct password. Each page's
+ * `links` has them, and the app's page passes them.
+ */
+export interface AfterPasswordLinks {
+  /** Where a person goes once signed in. */
+  afterSignIn: string;
+
+  /**
+   * The app's page for the step that finishes a sign in, given what the
+   * `afterPassword` hook returned. An app whose hook never returns a
+   * challenge is never asked for it.
+   */
+  nextStep: (challenge: string) => string;
 }
 
 /** The values of the sign-in form. */

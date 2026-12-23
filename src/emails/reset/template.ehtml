@@ -6,14 +6,16 @@ import type { ResetEmailData } from "../../models";
  * works, the link, and what to do when the person did not ask for it. It
  * has no `<html>`. The app's `@email` template draws it inside its own
  * layout and sends it. `data` is what the `onResetRequested` hook is given,
- * and what `resetEmailData()` returns.
+ * and what `resetEmailData()` returns. `url` is the absolute link to the
+ * app's reset page, which the app makes from its own URL, its route and
+ * `data.token`.
  */
-<ResetBody (data: ResetEmailData)>
+<ResetBody (data: ResetEmailData, url: string)>
   <div class="auth-password-reset">
     <h1>{data.subject}</h1>
     <p>Hello {data.name},</p>
     <p>Use this link to choose a new password. It works once, for the next {data.minutes} minutes.</p>
-    <p><a class="auth-password-reset-button" href={data.url}>Choose a new password</a></p>
+    <p><a class="auth-password-reset-button" href={url}>Choose a new password</a></p>
     <p>If you did not ask for this, ignore this email. Your password stays the same.</p>
   </div>
 </ResetBody>

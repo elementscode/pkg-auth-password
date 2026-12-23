@@ -7,16 +7,19 @@ import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
 import { MIN_PASSWORD_LENGTH, ResetForm } from "../../models";
 import { chooseNewPassword } from "../../rpc";
-import type { ResetData } from "./index";
-import { FormState, newFormState, submitForm } from "../../templates/form";
+import type { ResetData, ResetLinks } from "./index";
+import { FormState, continueTo, newFormState, submitForm } from "../../templates/form";
 
 /**
  * The whole content of the page a reset link opens: a form that takes the
  * new password. With `data.valid` false it says the link no longer works.
- * `data` is what the page's `load` returns.
+ * `data` is what the page's `load` returns. `links` is every address the
+ * page leads to, which the app's page decides: the sign-in and forgot
+ * pages, where a signed-in person goes, and the page of a second step.
  */
 <Reset (
   data: ResetData,
+  links: ResetLinks,
   private state: FormState<ResetForm> = newFormState({ token: data.token, password: "" }),
 )>
   <section class="auth-password-view stack is-lg">
@@ -31,7 +34,7 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
            role="status"
            description="Your password was changed. Sign in with the new one." />
 
-    <form e:if={data.valid && !state.done} onsubmit={() => submitForm(state, () => chooseNewPassword(state.form), true)}>
+    <form e:if={data.valid && !state.done} onsubmit={() => submitForm(state, () => continueTo(chooseNewPassword(state.form), links), true)}>
       <FormSection>
         <Field label="New password"
                description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
@@ -52,8 +55,8 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
     </form>
 
     <p class="auth-password-view-links">
-      <a href={`${data.path}/sign-in`}>Sign in</a>
-      <a e:if={!data.valid} href={`${data.path}/forgot`}>Ask for a new link</a>
+      <a href={links.signIn}>Sign in</a>
+      <a e:if={!data.valid} href={links.forgot}>Ask for a new link</a>
     </p>
   </section>
 </Reset>

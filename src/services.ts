@@ -7,7 +7,6 @@ import {
   findUserByEmail,
   hasUsers,
   hashToken,
-  authOptions,
   isEmail,
   newToken,
   normalizeEmail,
@@ -22,6 +21,7 @@ import {
   LOCK_MINUTES,
   MAX_FAILED_ATTEMPTS,
   MIN_PASSWORD_LENGTH,
+  PasswordResult,
   ResetForm,
   SignInForm,
   SignUpForm,
@@ -269,32 +269,33 @@ export function signUp(form: SignUpForm): User {
 }
 
 /*
- * After a correct password the app's `afterPassword` hook decides. A URL
- * from it means another step finishes the sign in, and nobody is signed in
- * here. Nothing from it means the password was enough, and the user is
- * signed in. Either way the result is the URL the browser goes to next.
+ * After a correct password the app's `afterPassword` hook decides. A
+ * challenge from it means another step finishes the sign in, and nobody is
+ * signed in here. Nothing from it means the password was enough, and the
+ * user is signed in. The result says which happened and names no address:
+ * the page that asked opens one of its own links.
  */
-function finishSignIn(user: User): string {
-  const next = afterPassword(user);
+function finishSignIn(user: User): PasswordResult {
+  const challenge = afterPassword(user);
 
-  if (next) {
-    return next;
+  if (challenge) {
+    return { signedIn: false, challenge };
   }
 
   signIn(user.id);
 
-  return authOptions().afterSignIn;
+  return { signedIn: true, challenge: "" };
 }
 
 /**
  * What the sign-in form does: checks the email and password, calls the
- * `afterPassword` hook, signs the user in unless the hook returned a URL,
- * and returns the URL the browser goes to next. A wrong email and a wrong
+ * `afterPassword` hook, signs the user in unless the hook returned a
+ * challenge, and returns which happened. A wrong email and a wrong
  * password throw the same ValidationError.
  *
  * @server
  */
-export function submitSignIn(form: SignInForm): string {
+export function submitSignIn(form: SignInForm): PasswordResult {
   validate(form, (form, errors) => {
     if (form.email.trim() === "") {
       errors.add("email", "Enter your email.");
@@ -320,19 +321,19 @@ export function submitSignIn(form: SignInForm): string {
 
 /**
  * What the sign-up form does: creates the account with signUp, then
- * continues as a sign in does, and returns the URL the browser goes to next.
+ * continues as a sign in does, and returns what a sign in returns.
  *
  * A person who signed up, went back in the browser and submits the form
  * again is already signed in as the user with the form's email. No second
- * account is made, and the answer is the URL a sign in leads to.
+ * account is made, and the answer is that the person is signed in.
  *
  * @server
  */
-export function submitSignUp(form: SignUpForm): string {
+export function submitSignUp(form: SignUpForm): PasswordResult {
   const signedIn = currentUser();
 
   if (signedIn && signedIn.email === normalizeEmail(form.email)) {
-    return authOptions().afterSignIn;
+    return { signedIn: true, challenge: "" };
   }
 
   return finishSignIn(signUp(form));
@@ -341,14 +342,14 @@ export function submitSignUp(form: SignUpForm): string {
 /**
  * What the reset form does: sets the new password with resetPassword, which
  * ends every session of the user, then continues as a sign in does and
- * returns the URL the browser goes to next. A user with a second step, such
- * as a two-factor code, is sent to it and is not signed in here: a reset
+ * returns what a sign in returns. A user with a second step, such as a
+ * two-factor code, gets its challenge and is not signed in here: a reset
  * link proves the person reads the email, not that they hold the second
  * factor.
  *
  * @server
  */
-export function submitReset(form: ResetForm): string {
+export function submitReset(form: ResetForm): PasswordResult {
   return finishSignIn(resetPassword(form.token, form.password));
 }
 

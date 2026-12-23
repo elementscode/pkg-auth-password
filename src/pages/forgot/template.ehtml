@@ -6,7 +6,7 @@ import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { ForgotForm } from "../../models";
 import { sendReset } from "../../rpc";
-import type { ForgotData } from "./index";
+import type { ForgotData, ForgotLinks } from "./index";
 import { FormState, newFormState, submitForm } from "../../templates/form";
 
 /* What the page says once the form was accepted. The line it is written on
@@ -22,10 +22,12 @@ function sentText(state: FormState<ForgotForm>): string {
 /**
  * The whole content of the forgot-password page: a form that takes an email
  * and sends the reset link. The message after it is the same whether or not
- * the email is a user. `data` is what the page's `load` returns.
+ * the email is a user. `data` is what the page's `load` returns. `links`
+ * is the address of the app's sign-in page, which the app's page decides.
  */
 <Forgot (
   data: ForgotData,
+  links: ForgotLinks,
   private state: FormState<ForgotForm> = newFormState({ email: "" }),
 )>
   <section class="auth-password-view stack is-lg">
@@ -53,7 +55,7 @@ function sentText(state: FormState<ForgotForm>): string {
     <p class="auth-password-view-status" role="status">{sentText(state)}</p>
 
     <p class="auth-password-view-links">
-      <a href={`${data.path}/sign-in`}>Back to sign in</a>
+      <a href={links.signIn}>Back to sign in</a>
     </p>
   </section>
 </Forgot>

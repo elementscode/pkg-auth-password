@@ -8,8 +8,8 @@ import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
 import { EMAIL_TAKEN, MIN_PASSWORD_LENGTH, SignUpForm } from "../../models";
 import { signUpWithPassword } from "../../rpc";
-import type { SignUpData } from "./index";
-import { FormState, newFormState, submitForm } from "../../templates/form";
+import type { SignUpData, SignUpLinks } from "./index";
+import { FormState, continueTo, newFormState, submitForm } from "../../templates/form";
 
 /* True when the server answered that the email already has an account. */
 function emailTaken(state: FormState<SignUpForm>): boolean {
@@ -33,17 +33,19 @@ function onEmailInput(state: FormState<SignUpForm>): void {
  * form has a name field when `data.askName` is true, then an email field
  * and a password field. The first field has focus when the page opens. With
  * `data.open` false the page says sign-up is closed. `data` is what the
- * page's `load` returns.
+ * page's `load` returns. `links` is every address the page leads to, which
+ * the app's page decides: the sign-in page, where a signed-in person goes,
+ * and the page of a second step.
  *
  * An email that already has an account gets a message under the email field
- * with a link to the sign-in page. That link and the link under the form
- * end with `data.query`.
+ * with a link to the sign-in page, the same link as the one under the form.
  *
  * The `note` slot is drawn under the submit button, for a line about what
  * the next page is.
  */
 <SignUp (
   data: SignUpData,
+  links: SignUpLinks,
   private state: FormState<SignUpForm> = newFormState({ email: "", name: "", password: "" }),
 )>
   <section class="auth-password-view stack is-lg">
@@ -51,7 +53,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
 
     <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
 
-    <form e:if={data.open} onsubmit={() => submitForm(state, () => signUpWithPassword(state.form))}>
+    <form e:if={data.open} onsubmit={() => submitForm(state, () => continueTo(signUpWithPassword(state.form), links))}>
       <FormSection>
         <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
           <Input name="name"
@@ -72,7 +74,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
                  oninput={() => onEmailInput(state)} />
           <div slot="error">
             <FieldError e:if={emailTaken(state)} match="always">
-              {EMAIL_TAKEN} <a href={`${data.path}/sign-in${data.query}`}>Sign in</a>
+              {EMAIL_TAKEN} <a href={links.signIn}>Sign in</a>
             </FieldError>
           </div>
         </Field>
@@ -98,7 +100,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
     </form>
 
     <p class="auth-password-view-links">
-      <a href={`${data.path}/sign-in${data.query}`}>Have an account? Sign in</a>
+      <a href={links.signIn}>Have an account? Sign in</a>
     </p>
   </section>
 </SignUp>

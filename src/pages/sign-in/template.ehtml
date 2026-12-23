@@ -7,26 +7,29 @@ import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
 import { SignInForm } from "../../models";
 import { signInWithPassword } from "../../rpc";
-import type { SignInData } from "./index";
-import { FormState, newFormState, submitForm } from "../../templates/form";
+import type { SignInData, SignInLinks } from "./index";
+import { FormState, continueTo, newFormState, submitForm } from "../../templates/form";
 
 /**
  * The whole content of the sign-in page: the email and password form, its
  * messages, and links to the forgot and sign-up pages. `data` is what the
- * page's `load` returns. `data.email` and `data.password` fill the form when
- * the page opens. `load` returns them empty, and an app that wants a
- * development sign in ready to submit sets them before it renders. The
- * email field has focus when the page opens. The link to the sign-up page
- * ends with `data.query`. The `note` slot is drawn under the submit button.
+ * page's `load` returns. `links` is every address the page leads to, which
+ * the app's page decides: the forgot and sign-up pages, where a signed-in
+ * person goes, and the page of a second step. `data.email` and
+ * `data.password` fill the form when the page opens. `load` returns them
+ * empty, and an app that wants a development sign in ready to submit sets
+ * them before it renders. The email field has focus when the page opens.
+ * The `note` slot is drawn under the submit button.
  */
 <SignIn (
   data: SignInData,
+  links: SignInLinks,
   private state: FormState<SignInForm> = newFormState({ email: data.email, password: data.password }),
 )>
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <form onsubmit={() => submitForm(state, () => signInWithPassword(state.form))}>
+    <form onsubmit={() => submitForm(state, () => continueTo(signInWithPassword(state.form), links))}>
       <FormSection>
         <Field label="Email" errors={state.errors.email ?? []} required>
           <Input type="email"
@@ -56,8 +59,8 @@ import { FormState, newFormState, submitForm } from "../../templates/form";
     </form>
 
     <p class="auth-password-view-links">
-      <a href={`${data.path}/forgot`}>Forgot your password?</a>
-      <a e:if={data.canSignUp} href={`${data.path}/sign-up${data.query}`}>Create an account</a>
+      <a href={links.forgot}>Forgot your password?</a>
+      <a e:if={data.canSignUp} href={links.signUp}>Create an account</a>
     </p>
   </section>
 </SignIn>
