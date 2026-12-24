@@ -56,16 +56,14 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/account/sign-in/template.ehtml
-import "#app/shared/styles/page.css";
+import "./style.css";
 import type { SignInData } from "@elements/auth-password/pages/sign-in";
 import { SignIn } from "@elements/auth-password/pages/sign-in/template";
 
 <html lang="en" (
   data: SignInData,
 )>
-  <head>
-    <title>{data.title}</title>
-  </head>
+  <head><title>{data.title}</title></head>
   <body>
     <SignIn
       {data}
@@ -78,6 +76,10 @@ import { SignIn } from "@elements/auth-password/pages/sign-in/template";
     />
   </body>
 </html>
+```
+
+```css app/pages/account/sign-in/style.css
+@import "#app/shared/styles/page.css";
 ```
 
 The other three pages are written the same way, each with its folder, tag,
