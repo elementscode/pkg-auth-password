@@ -458,7 +458,6 @@ export function resetIsValid(token: string): boolean {
     select 1
     from authPassword.resets
     where tokenHash = ${hashToken(token)}
-      and usedAt is null
       and expiresAt > now()
   `.empty();
 }
@@ -482,7 +481,6 @@ export function resetPassword(token: string, password: string): User {
     const reset = db.query<{ userId: string }>`
       delete from authPassword.resets
       where tokenHash = ${hashToken(token)}
-        and usedAt is null
         and expiresAt > now()
       returning userId
     `.first();

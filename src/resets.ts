@@ -103,7 +103,6 @@ function hasRecentReset(userId: string): boolean {
     select 1
     from authPassword.resets
     where userId = ${userId}
-      and usedAt is null
       and expiresAt > now()
       and createdAt > now() - ${RESET_EMAIL_MINUTES}::int * interval '1 minute'
   `.empty();

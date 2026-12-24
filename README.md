@@ -311,7 +311,7 @@ Schema `authPassword`. The package has no enum type.
 | Table | Columns | Keys and references |
 |---|---|---|
 | `authPassword.passwords` | `userId`, `createdAt`, `updatedAt`, `hash` | Primary key `userId`, which references `auth.users` with `on delete cascade`. |
-| `authPassword.resets` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `auth.users` with `on delete cascade`. `tokenHash` is unique. `usedAt` is null while the link can still be used. |
+| `authPassword.resets` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt` | Primary key `id`. `userId` references `auth.users` with `on delete cascade`. `tokenHash` is unique. A row is a link that works until `expiresAt`, and is deleted when the link is used. |
 | `authPassword.attempts` | `email`, `createdAt`, `updatedAt`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `email`, trimmed and lowercased. It is not a foreign key, because the email need not be a user. `lockedUntil` is null when the email is not locked. |
 
 | Rule | Value |

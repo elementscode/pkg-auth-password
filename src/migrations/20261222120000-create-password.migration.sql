@@ -45,14 +45,13 @@ create table if not exists authPassword.resets (
 
   -- The SHA-256 of the token in the emailed link. The token is not stored.
   tokenHash text not null unique check (tokenHash <> ''),
+
+  -- A row is a link that can still be used until this moment. The row is
+  -- deleted when the link is used, when another link of the user is used,
+  -- and after this moment.
   expiresAt timestamptz not null,
 
-  -- Set when the link was used, or when another link of the user was used.
-  -- Null while the link can still be used.
-  usedAt timestamptz,
-
-  constraint resetsExpiresAfterCreated check (expiresAt > createdAt),
-  constraint resetsUsedAfterCreated check (usedAt is null or usedAt >= createdAt)
+  constraint resetsExpiresAfterCreated check (expiresAt > createdAt)
 );
 
 create index if not exists resetsUserId on authPassword.resets (userId);
