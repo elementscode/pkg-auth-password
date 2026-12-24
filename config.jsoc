@@ -3,6 +3,9 @@
   description: "Sign in with an email and a password. It adds the sign-in, sign-up and password reset pages, and locks an email for 15 minutes after five wrong passwords.",
   keywords: ["signin", "signup", "register", "registration", "logout", "authentication", "credentials", "password reset"],
   version: "0.1.0",
+  engines: {
+    elements: ">=0.39.0-0",
+  },
   package: {
     peerDependencies: {
       "@elements/app": ">=0.35.0",
