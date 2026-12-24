@@ -38,6 +38,24 @@ const TOO_SHORT = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
  */
 let placeholderHash = "";
 
+/*
+ * The sessions a new password ends, called by setPassword. A user who sets
+ * their own password keeps the session that set it and loses every other
+ * one. A password set for a user by anyone else, or by a job or a script,
+ * ends every session of that user. `session` of `@elements/app` has a call
+ * for neither yet, so each branch is the one line that call goes on, and
+ * setPassword ends no session today. resetPassword ends the user's sessions
+ * itself.
+ */
+function endSessionsAfterPassword(userId: string): void {
+  if (session.isLoggedIn() && session.userId() === userId) {
+    // The call that ends every session of the signed-in user but this one.
+    return;
+  }
+
+  // The call that ends every session of the user with this id.
+}
+
 /**
  * Sets the password of a user, replacing the one they had. A password
  * shorter than MIN_PASSWORD_LENGTH is refused. Only the hash is stored.
@@ -66,6 +84,8 @@ export function setPassword(userId: string, password: string): void {
     on conflict (userId) do update
     set hash = excluded.hash
   `;
+
+  endSessionsAfterPassword(userId);
 }
 
 /**
