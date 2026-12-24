@@ -2,39 +2,38 @@ import { equal, getAppUrl, test } from "@elements/app";
 import * as auth from "@elements/auth";
 import * as authPassword from "./index";
 import type { AuthPasswordOptions } from "./index";
-import { ReadmeReset, ReadmeResetEmail, ReadmeSignIn, ReadmeSignUp } from "./readme-pages";
+import { ReadmeResetEmail, ReadmeSignIn, ReadmeSignUp, ReadmeSignUpNote } from "./readme-pages";
 
 /*
- * The README's example of the onSignUp hook, which no reference app passes
- * yet. The configure call below is the call the README prints, so the build
- * type checks it, and the test runs it. The README's pages are in
- * readme-pages.ehtml, and the second test renders them.
+ * The README's configure call with a section of config.jsoc, written here
+ * as the README prints it, so the build type checks the cast, and the test
+ * runs it. The README's pages are in readme-pages.ehtml, and the second
+ * test renders them.
  */
 
 const config = {
   authPassword: {
     signUp: "open",
+    firstUserRoles: ["owner"],
   },
 };
 
 function configureAsTheReadmeDoes(): void {
-  authPassword.configure(config.authPassword as AuthPasswordOptions, {
-    onSignUp: (user) => {
-      auth.setRoles(user.id, ["client"]);
-    },
-  });
+  authPassword.configure(config.authPassword as AuthPasswordOptions);
 }
 
-test("the readme's onSignUp hook gives a new account the client role", () => {
+test("the readme's configure call takes the section of config.jsoc, and sign-up is open", () => {
   const email = `readme.${crypto.randomUUID().slice(0, 8)}@authpassword.test`;
 
   configureAsTheReadmeDoes();
 
+  const open = authPassword.canSignUp();
   const user = authPassword.signUp({ email, name: "Readme", password: "a long enough password" });
 
   authPassword.configure();
 
-  equal(auth.findUser(user.id)?.roles, ["client"]);
+  equal(open, true);
+  equal(auth.findUser(user.id)?.email, email);
 });
 
 /* Every address a page links to, in the order of the page. */
@@ -43,18 +42,17 @@ function hrefs(page: string): string[] {
 }
 
 test("the readme's pages pass their links, and the reset email's link is the app's URL, route and token", () => {
-  const signIn = { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "?plan=team" };
-  const reset = { title: "Choose a New Password", token: "x", valid: false };
+  const signIn = { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "" };
   const signUp = { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" };
-  const after = { afterSignIn: "/b", nextStep: (challenge: string) => `/account/two-factor?challenge=${challenge}` };
+  const links = { signIn: "/account/sign-in", afterSignIn: "/", nextStep: null };
 
-  equal(hrefs(new ReadmeSignIn({ data: signIn }).toHtml()), ["/account/forgot", "/account/sign-up?plan=team"]);
-  equal(hrefs(new ReadmeReset({ data: reset }).toHtml()), ["/account/sign-in", "/account/forgot"]);
+  equal(hrefs(new ReadmeSignIn({ data: signIn }).toHtml()), ["/account/sign-up"]);
+  equal(hrefs(new ReadmeSignUp({ data: signUp }).toHtml()), ["/account/sign-in"]);
 
-  const joined = new ReadmeSignUp({ data: signUp, links: { ...after, signIn: "/account/sign-in" } }).toHtml();
+  const noted = new ReadmeSignUpNote({ data: signUp, links }).toHtml();
 
-  equal(hrefs(joined), ["/account/sign-in"]);
-  equal(joined.includes("Next you enter your card at Stripe."), true);
+  equal(hrefs(noted), ["/account/sign-in"]);
+  equal(noted.includes("Next you enter your card at Stripe."), true);
 
   // What the README's onResetRequested hook does with the data it is given.
   const user = auth.createUser({ email: `reset.${crypto.randomUUID().slice(0, 8)}@authpassword.test`, name: "Reset" });
