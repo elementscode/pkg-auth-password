@@ -1,6 +1,6 @@
 # @elements/auth-password
 
-Sign in with an email and a password, sign up, and a reset link by email,
+Log in, also called sign in, with an email and a password, sign up, and a reset link by email,
 for the users of `@elements/auth`.
 
 ## Integration
