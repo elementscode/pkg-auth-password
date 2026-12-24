@@ -161,19 +161,20 @@ README has the hook and the `nextStep` link.
 
 ### Sample Data
 
-`authPassword.sample({ users })` gives each of those users the password
-`demo-password` in a development app, so a person signs in as a sample user
-of `@elements/auth`. `elements run app/scripts/sample.ts` runs this file:
+`elements run app/scripts/sample.ts` runs this file, and `authPassword.sample()`
+writes the password `demo-password` for the users of `auth.sample()` in
+development only:
 
 ```ts app/scripts/sample.ts
 import "../../setup";
 import * as auth from "@elements/auth";
 import * as authPassword from "@elements/auth-password";
 
-function main(): void {
+async function main(): Promise<void> {
   const people = auth.sample();
 
-  authPassword.sample({ users: people.all.map((user) => user.id) });
+  console.log(authPassword.sample({ users: people.all.map((user) => user.id) }));
+  process.exit(0);
 }
 
 main();
