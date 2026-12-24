@@ -43,6 +43,21 @@ test("the readme's configure call takes the section of config.jsoc, and sign-up 
   equal(auth.findUser(user.id)?.email, email);
 });
 
+/* The body of the README's sample program. */
+function sampleAsTheReadmeDoes(): void {
+  const people = auth.sample();
+
+  authPassword.sample({ users: people.all.map((user) => user.id) });
+}
+
+test("the readme's sample program lets a sample user sign in with demo-password", () => {
+  sampleAsTheReadmeDoes();
+
+  const customer = auth.sample().customers[0];
+
+  equal(authPassword.verifyPassword(customer.email, "demo-password")?.id, customer.id);
+});
+
 /* Every address a page links to, in the order of the page. */
 function hrefs(page: string): string[] {
   return [...page.matchAll(/href='([^']*)'/g)].map((match) => match[1].replace(/&amp;/g, "&"));
@@ -50,14 +65,14 @@ function hrefs(page: string): string[] {
 
 test("the readme's pages pass their links, and the reset email's link is the app's URL, route and token", () => {
   const signIn = { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "" };
-  const signUp = { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" };
+  const signUp = { title: "Create an Account", signedIn: false, open: true, askName: true, name: "", email: "", password: "", query: "" };
   const links = { signIn: "/account/sign-in", afterSignIn: "/", nextStep: null };
 
-  const expired = { title: "Choose a New Password", token: "x", valid: false };
+  const expired = { title: "Choose a New Password", token: "x", valid: false, password: "" };
 
   equal(hrefs(new ReadmeSignIn({ data: signIn }).toHtml()), ["/account/forgot", "/account/sign-up"]);
   equal(hrefs(new ReadmeSignUp({ data: signUp }).toHtml()), ["/account/sign-in"]);
-  equal(hrefs(new ReadmeForgot({ data: { title: "Reset Your Password" } }).toHtml()), ["/account/sign-in"]);
+  equal(hrefs(new ReadmeForgot({ data: { title: "Reset Your Password", email: "" } }).toHtml()), ["/account/sign-in"]);
   equal(hrefs(new ReadmeReset({ data: expired }).toHtml()), ["/account/sign-in", "/account/forgot"]);
 
   const noted = new ReadmeSignUpNote({ data: signUp, links }).toHtml();

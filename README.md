@@ -114,9 +114,10 @@ No page is a menu entry. The app's layout links to the sign-out route.
 ### Hooks
 
 No hook is required. `onResetRequested` sends the reset email, and without
-it the forgot page sends nothing. It needs no email package: the app calls
-`email()` of `@elements/app` with its own `@email` template, which holds the
-package's `<ResetBody>`.
+it the forgot page sends nothing. It needs no email package, which an app
+installs for a sent log, a suppression list or unsubscribe links: the app
+calls `email()` of `@elements/app` with its own `@email` template, which
+holds the package's `<ResetBody>`.
 
 ```ehtml app/emails/reset/index.ehtml
 import type { ResetEmailData } from "@elements/auth-password/models";
@@ -158,6 +159,26 @@ README has the hook and the `nextStep` link.
 `elements scaffold show services` describes an app with
 `@elements/auth-password`.
 
+### Sample Data
+
+`authPassword.sample({ users })` gives each of those users the password
+`demo-password` in a development app, so a person signs in as a sample user
+of `@elements/auth`. `elements run app/scripts/sample.ts` runs this file:
+
+```ts app/scripts/sample.ts
+import "../../setup";
+import * as auth from "@elements/auth";
+import * as authPassword from "@elements/auth-password";
+
+function main(): void {
+  const people = auth.sample();
+
+  authPassword.sample({ users: people.all.map((user) => user.id) });
+}
+
+main();
+```
+
 ## Hooks
 
 The package awaits each hook.
@@ -175,13 +196,17 @@ an email once keys the send on `resetId`.
 
 ## Pages
 
-No `load` calls `authorize`. Each data type has a `title`.
+No `load` calls `authorize`. Each data type has a `title` and a member for
+each field of its form, `""` from `load`. The field is bound to the member
+and the form sends it, so a script fills a form by assigning to the page's
+data, as `$.data.email = "ada@example.test"`, and clicking the submit button.
 
-| Data type | Members `load` sets |
-|---|---|
-| `SignInData` | `signedIn`, which the app's route may redirect on, `query`, and `email` and `password`, both `""`, which fill the form. |
-| `SignUpData` | `signedIn`, `query`, and `open`, false when sign-up is closed and a user exists. |
-| `ResetData` | `valid`, whether the token in `req.params.token` can still be used. |
+| Data type | Fields | Other members `load` sets |
+|---|---|---|
+| `SignInData` | `email`, `password` | `signedIn`, which the app's route may redirect on, and `query`. |
+| `SignUpData` | `name`, `email`, `password` | `signedIn`, `query`, and `open`, false when sign-up is closed and a user exists. |
+| `ForgotData` | `email` | None. |
+| `ResetData` | `password` | `valid`, whether the token in `req.params.token` can still be used. |
 
 `query` is the query string of the page's address. An app that carries a
 value such as `?plan=team` ends its `signUp` and `signIn` links with it.
@@ -249,6 +274,7 @@ Each function has the `@server` build tag and is imported from
 | Function | Result |
 |---|---|
 | `setPassword(userId, password): void` | Sets or replaces a user's password. Throws `ValidationError` under 10 characters. Ends no session and clears no lock. |
+| `sample({ users, password? }): { passwords: number }` | Sets `password`, or `SAMPLE_PASSWORD` (`"demo-password"`), for each user id of `users` that has no password, and returns how many it set. A user who has a password keeps it, so a second call sets none. Throws `ForbiddenError` on a deploy machine. |
 | `verifyPassword(email, password): User \| undefined` | The user, when the password is theirs. Undefined for a wrong email or password, a disabled user, or a locked email. Counts a wrong password. Signs nobody in. Call it outside a `db.tx()` that is rolled back for a wrong password, because the rollback would undo the count. |
 | `isLocked(email): boolean` | True while the email is locked. |
 | `signUp({ email, name, password }): User` | Creates a user with a password. Throws `ForbiddenError` when sign-up is closed and a user exists, and `ValidationError` with `EMAIL_TAKEN` for an email that is already a user. Signs nobody in. |
@@ -257,9 +283,7 @@ Each function has the `@server` build tag and is imported from
 | `resetEmailData(userId): ResetEmailData` | Makes a reset token for a user and returns the data of its email, for a reset email no person asked for. Sends nothing and calls no hook. Throws `NotFoundError` for an unknown id. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
 | `resetPassword(token, password): User` | Sets the new password. The user's other unused links stop working. Clears the lock and ends every session of the user. Signs nobody in. |
-| `submitSignIn({ email, password }): PasswordResult` | What the sign-in form does. Returns `{ signedIn: boolean, challenge: string }`. |
-| `submitSignUp({ email, name, password }): PasswordResult` | What the sign-up form does. |
-| `submitForgot({ email }): void` | What the forgot form does. |
+| `submitSignIn({ email, password })`, `submitSignUp({ email, name, password })`, `submitForgot({ email })` | What each form does. The first two return a `PasswordResult`, `{ signedIn: boolean, challenge: string }`. |
 
 The `@rpc` functions the four forms call are exported, so an app's own page
 can call them: `signInWithPassword({ email, password })`,
