@@ -3,6 +3,8 @@
 Log in, also called sign in, with an email and a password, sign up, and a
 reset link by email, for the users of `@elements/auth`.
 
+Its page: https://elements.dev/packages/@elements/auth-password
+
 ## Integration
 
 ### Install
@@ -25,7 +27,7 @@ import * as authPassword from "@elements/auth-password";
 authPassword.configure();
 ```
 
-The package has no `authorize` hook, because its pages are public. With the
+The package's pages are public. With the
 default `signUp: "closed"` the sign-up page takes the first account and then
 says that sign-up is closed.
 
