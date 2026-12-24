@@ -251,9 +251,8 @@ its README says.
 `afterPassword` connects the package to `@elements/auth-two-factor`. The
 README of that package has the hook and the `nextStep` link.
 
-The services scaffold shows this package in a full app:
-`apps/services/setup/packages.ts` and
-`apps/services/app/pages/sign-in/template.ehtml`.
+`elements scaffold show services` describes the services scaffold, which uses
+this package in `setup/packages.ts` and `app/pages/sign-in/template.ehtml`.
 
 ## Hooks
 
