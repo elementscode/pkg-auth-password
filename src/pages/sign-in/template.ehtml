@@ -15,7 +15,8 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
  * messages, and links to the forgot and sign-up pages. `data` is what the
  * page's `load` returns. `links` is every address the page leads to, which
  * the app's page decides: the forgot and sign-up pages, where a signed-in
- * person goes, and the page of a second step. `data.email` and
+ * person goes, and the page of a second step. A link the app passes as
+ * `null` is not drawn. `data.email` and
  * `data.password` fill the form when the page opens. `load` returns them
  * empty, and an app that wants a development sign in ready to submit sets
  * them before it renders. The email field has focus when the page opens.
@@ -59,8 +60,8 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
     </form>
 
     <p class="auth-password-view-links">
-      <a href={links.forgot}>Forgot your password?</a>
-      <a e:if={data.canSignUp} href={links.signUp}>Create an account</a>
+      <a e:if={links.forgot !== null} href={links.forgot}>Forgot your password?</a>
+      <a e:if={data.canSignUp && links.signUp !== null} href={links.signUp}>Create an account</a>
     </p>
   </section>
 </SignIn>

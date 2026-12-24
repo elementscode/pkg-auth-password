@@ -25,11 +25,16 @@ export function newFormState<T>(form: T): FormState<T> {
 /**
  * The address of the page that follows a correct password, from the page's
  * own links: where a signed-in person goes, or the app's page for the step
- * that finishes the sign in.
+ * that finishes the sign in. It is null when the answer carries a challenge
+ * and the app passed `nextStep: null`, because the app has no page for it.
  */
-export function nextAddress(result: PasswordResult, links: AfterPasswordLinks): string {
+export function nextAddress(result: PasswordResult, links: AfterPasswordLinks): string | null {
   if (result.signedIn) {
     return links.afterSignIn;
+  }
+
+  if (links.nextStep === null) {
+    return null;
   }
 
   return links.nextStep(result.challenge);
@@ -38,9 +43,17 @@ export function nextAddress(result: PasswordResult, links: AfterPasswordLinks): 
 /**
  * Opens the page that follows a correct password. The server answers what
  * happened and names no address, so the address is one of the page's links.
+ * With no address to open it throws, so the form stays on its page and
+ * shows the message for a failed submit.
  */
 export function continueTo(result: PasswordResult, links: AfterPasswordLinks): void {
-  redirect(nextAddress(result, links));
+  const address = nextAddress(result, links);
+
+  if (address === null) {
+    throw new Error();
+  }
+
+  redirect(address);
 }
 
 /**

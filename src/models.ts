@@ -75,10 +75,12 @@ export interface AfterPasswordLinks {
 
   /**
    * The app's page for the step that finishes a sign in, given what the
-   * `afterPassword` hook returned. An app whose hook never returns a
-   * challenge is never asked for it.
+   * `afterPassword` hook returned. `null` when the app has no such page,
+   * which is right for an app that passes no `afterPassword` hook. With
+   * `null`, a form whose answer carries a challenge stays on its page and
+   * shows the message for a failed submit.
    */
-  nextStep: (challenge: string) => string;
+  nextStep: ((challenge: string) => string) | null;
 }
 
 /** The values of the sign-in form. */

@@ -39,7 +39,7 @@ import {
   verifyPassword,
 } from "./services";
 import { createReset, deliverReset, resetEmailData } from "./resets";
-import { nextAddress, submitForm, newFormState } from "./templates/form";
+import { continueTo, nextAddress, submitForm, newFormState } from "./templates/form";
 
 const GOOD = "correct horse battery";
 const OTHER = "another long password";
@@ -50,6 +50,8 @@ const AFTER = { afterSignIn: "/x/home", nextStep: (challenge: string) => `/x/cod
 const SIGN_IN_LINKS = { ...AFTER, forgot: "/x/forgot-it", signUp: "/x/join?plan=team" };
 const SIGN_UP_LINKS = { ...AFTER, signIn: "/x/enter" };
 const RESET_LINKS = { ...AFTER, signIn: "/x/enter", forgot: "/x/forgot-it" };
+const SIGN_UP_DATA = { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" };
+const RESET_DATA = { title: "Choose a New Password", token: "x", valid: true };
 
 /* Every address a page links to, in the order of the page. */
 function hrefs(page: string): string[] {
@@ -785,6 +787,33 @@ test("password", () => {
 
     equal(hrefs(html), ["/x/forgot-it", "/x/join?plan=team"]);
     equal(hrefs(noSignUp), ["/x/forgot-it"]);
+  });
+
+  test("the sign-in page draws no link for forgot or signUp passed as null, and keeps its form", () => {
+    const data = { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "" };
+    const noForgot = new SignIn({ data, links: { ...SIGN_IN_LINKS, forgot: null } }).toHtml();
+    const noSignUp = new SignIn({ data, links: { ...SIGN_IN_LINKS, signUp: null } }).toHtml();
+    const neither = new SignIn({ data, links: { ...SIGN_IN_LINKS, forgot: null, signUp: null } }).toHtml();
+
+    equal(hrefs(noForgot), ["/x/join?plan=team"]);
+    equal(noForgot.includes("Forgot your password?"), false);
+    equal(hrefs(noSignUp), ["/x/forgot-it"]);
+    equal(noSignUp.includes("Create an account"), false);
+    equal(hrefs(neither), []);
+    equal(neither.includes("<form"), true);
+    equal(neither.includes("Sign in"), true);
+  });
+
+  test("with nextStep null a form opens afterSignIn for a signed-in person and no address for a challenge", () => {
+    const links = { afterSignIn: "/x/home", nextStep: null };
+    const data = { title: "Sign In", signedIn: false, canSignUp: false, email: "", password: "", query: "" };
+
+    equal(nextAddress({ signedIn: true, challenge: "" }, links), "/x/home");
+    equal(nextAddress({ signedIn: false, challenge: "abc" }, links), null);
+    equal(throws(() => continueTo({ signedIn: false, challenge: "abc" }, links)) instanceof Error, true);
+    equal(hrefs(new SignIn({ data, links: { ...links, forgot: "/x/forgot-it", signUp: null } }).toHtml()), ["/x/forgot-it"]);
+    equal(hrefs(new SignUp({ data: SIGN_UP_DATA, links: { ...links, signIn: "/x/enter" } }).toHtml()), ["/x/enter"]);
+    equal(hrefs(new Reset({ data: RESET_DATA, links: { ...links, signIn: "/x/enter", forgot: "/x/forgot-it" } }).toHtml()), ["/x/enter"]);
   });
 
   test("every link of the sign-up page is one the app passed in links", () => {

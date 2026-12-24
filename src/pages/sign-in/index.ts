@@ -9,14 +9,18 @@ import { pageQuery } from "../query";
  * `<SignIn>` as `links`, so the app's routes decide every one.
  */
 export interface SignInLinks extends AfterPasswordLinks {
-  /** The app's forgot-password page. */
-  forgot: string;
+  /**
+   * The app's forgot-password page. `null` when the app has none, and the
+   * page then draws no forgot link.
+   */
+  forgot: string | null;
 
   /**
    * The app's sign-up page. An app that carries a value in the address,
-   * such as the plan a person chose, ends it with `data.query`.
+   * such as the plan a person chose, ends it with `data.query`. `null` when
+   * the app has none, and the page then draws no sign-up link.
    */
-  signUp: string;
+  signUp: string | null;
 }
 
 /** What the sign-in page shows. */
