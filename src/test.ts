@@ -80,6 +80,16 @@ function resetCount(userId: string): number {
   `.firstOrThrow().n;
 }
 
+/* The id of each session of a user. A request is signed in only while the
+   row of its session exists, so a session with no row is signed out. */
+function sessionIds(userId: string): (string | null)[] {
+  return db.query<{ id: string }>`
+    select id
+    from elements.sessions
+    where userId = ${userId}
+  `.all().map((row) => row.id);
+}
+
 /* How many SendResetJob rows are scheduled for an address. */
 function scheduledResets(email: string): number {
   return db.query<{ n: number }>`
@@ -620,6 +630,55 @@ test("password", () => {
 
     equal(isLocked(user.email), false);
     equal(verifyPassword(user.email, OTHER)?.id, user.id);
+  });
+
+  test("resetPassword ends both sessions of a user signed in on two devices, and no session of another user", () => {
+    const user = makeUser("grace");
+    const other = makeUser("hedy");
+    const token = createReset(user.id);
+
+    signIn(other.id);
+    signIn(user.id);
+
+    const first = session.id();
+
+    signIn(user.id);
+
+    const second = session.id();
+
+    equal(first === second, false);
+    equal(sessionIds(user.id).sort(), [first, second].sort());
+
+    resetPassword(token, OTHER);
+
+    equal(sessionIds(user.id), []);
+    equal(session.isLoggedIn(), false);
+    equal(sessionIds(other.id).length, 1);
+    equal(verifyPassword(user.email, GOOD), undefined);
+    equal(verifyPassword(user.email, OTHER)?.id, user.id);
+  });
+
+  test("the reset form leaves the user one session, the new one of this device", () => {
+    const user = makeUser("ida");
+    const token = createReset(user.id);
+
+    signIn(user.id);
+    signIn(user.id);
+
+    const before = sessionIds(user.id);
+
+    equal(before.length, 2);
+
+    configure({}, { afterPassword: () => undefined });
+
+    submitReset({ token, password: OTHER });
+
+    configure();
+
+    const after = sessionIds(user.id);
+
+    equal(after, [session.id()]);
+    equal(before.includes(after[0]), false);
   });
 
   test("the reset form signs the person in on this device when afterPassword returns nothing", () => {
