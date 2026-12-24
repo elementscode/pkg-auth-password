@@ -2,7 +2,14 @@ import { equal, getAppUrl, test } from "@elements/app";
 import * as auth from "@elements/auth";
 import * as authPassword from "./index";
 import type { AuthPasswordOptions } from "./index";
-import { ReadmeResetEmail, ReadmeSignIn, ReadmeSignUp, ReadmeSignUpNote } from "./readme-pages";
+import {
+  ReadmeForgot,
+  ReadmeReset,
+  ReadmeResetEmail,
+  ReadmeSignIn,
+  ReadmeSignUp,
+  ReadmeSignUpNote,
+} from "./readme-pages";
 
 /*
  * The README's configure call with a section of config.jsoc, written here
@@ -46,8 +53,12 @@ test("the readme's pages pass their links, and the reset email's link is the app
   const signUp = { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" };
   const links = { signIn: "/account/sign-in", afterSignIn: "/", nextStep: null };
 
-  equal(hrefs(new ReadmeSignIn({ data: signIn }).toHtml()), ["/account/sign-up"]);
+  const expired = { title: "Choose a New Password", token: "x", valid: false };
+
+  equal(hrefs(new ReadmeSignIn({ data: signIn }).toHtml()), ["/account/forgot", "/account/sign-up"]);
   equal(hrefs(new ReadmeSignUp({ data: signUp }).toHtml()), ["/account/sign-in"]);
+  equal(hrefs(new ReadmeForgot({ data: { title: "Reset Your Password" } }).toHtml()), ["/account/sign-in"]);
+  equal(hrefs(new ReadmeReset({ data: expired }).toHtml()), ["/account/sign-in", "/account/forgot"]);
 
   const noted = new ReadmeSignUpNote({ data: signUp, links }).toHtml();
 

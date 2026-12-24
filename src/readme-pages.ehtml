@@ -1,5 +1,9 @@
 import { ResetBody } from "./emails/reset/template";
 import type { ResetEmailData } from "./models";
+import type { ForgotData } from "./pages/forgot";
+import { Forgot } from "./pages/forgot/template";
+import type { ResetData } from "./pages/reset";
+import { Reset } from "./pages/reset/template";
 import type { SignInData } from "./pages/sign-in";
 import { SignIn } from "./pages/sign-in/template";
 import type { SignUpData, SignUpLinks } from "./pages/sign-up";
@@ -16,12 +20,28 @@ import { SignUp } from "./pages/sign-up/template";
     {data}
     links={{
       signUp: "/account/sign-up",
-      forgot: null,
+      forgot: "/account/forgot",
       afterSignIn: "/",
       nextStep: null,
     }}
   />
 </ReadmeSignIn>
+
+<ReadmeForgot (data: ForgotData)>
+  <Forgot {data} links={{ signIn: "/account/sign-in" }} />
+</ReadmeForgot>
+
+<ReadmeReset (data: ResetData)>
+  <Reset
+    {data}
+    links={{
+      signIn: "/account/sign-in",
+      forgot: "/account/forgot",
+      afterSignIn: "/",
+      nextStep: null,
+    }}
+  />
+</ReadmeReset>
 
 <ReadmeSignUp (data: SignUpData)>
   <SignUp

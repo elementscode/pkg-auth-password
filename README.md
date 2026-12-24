@@ -30,17 +30,23 @@ pages before signing in.
 
 ### Routes
 
-These two pages work by themselves: sign-in and sign-up. With the default
-`signUp: "closed"` the sign-up page takes the first account and then says
-that sign-up is closed. The app's own route signs a person out.
+These four pages work by themselves: sign-in, sign-up, forgot and reset.
+With the default `signUp: "closed"` the sign-up page takes the first account
+and then says that sign-up is closed. The forgot page takes an email address,
+and the link in the reset email opens the reset page. The app's own route
+signs a person out.
 
 ```ts index.ts
 import signIn from "#app/pages/account/sign-in";
 import signUp from "#app/pages/account/sign-up";
+import forgot from "#app/pages/account/forgot";
+import reset from "#app/pages/account/reset";
 import signOut from "#app/pages/account/sign-out";
 
 app.route("/account/sign-in", signIn);
 app.route("/account/sign-up", signUp);
+app.route("/account/forgot", forgot);
+app.route("/account/reset/:token", reset);
 app.route("/account/sign-out", signOut);
 ```
 
@@ -70,7 +76,7 @@ import { SignIn } from "@elements/auth-password/pages/sign-in/template";
       {data}
       links={{
         signUp: "/account/sign-up",
-        forgot: null,
+        forgot: "/account/forgot",
         afterSignIn: "/",
         nextStep: null,
       }}
@@ -113,6 +119,68 @@ import { SignUp } from "@elements/auth-password/pages/sign-up/template";
 </html>
 ```
 
+```ts app/pages/account/forgot/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/auth-password/pages/forgot";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({ data: load(req, res) });
+}
+```
+
+```ehtml app/pages/account/forgot/template.ehtml
+import "#app/shared/styles/page.css";
+import type { ForgotData } from "@elements/auth-password/pages/forgot";
+import { Forgot } from "@elements/auth-password/pages/forgot/template";
+
+<html lang="en" (
+  data: ForgotData,
+)>
+  <head>
+    <title>{data.title}</title>
+  </head>
+  <body>
+    <Forgot {data} links={{ signIn: "/account/sign-in" }} />
+  </body>
+</html>
+```
+
+```ts app/pages/account/reset/index.ts
+import { Request, Response } from "@elements/app";
+import load from "@elements/auth-password/pages/reset";
+import html from "./template";
+
+export default function route(req: Request, res: Response) {
+  return new html({ data: load(req, res) });
+}
+```
+
+```ehtml app/pages/account/reset/template.ehtml
+import "#app/shared/styles/page.css";
+import type { ResetData } from "@elements/auth-password/pages/reset";
+import { Reset } from "@elements/auth-password/pages/reset/template";
+
+<html lang="en" (
+  data: ResetData,
+)>
+  <head>
+    <title>{data.title}</title>
+  </head>
+  <body>
+    <Reset
+      {data}
+      links={{
+        signIn: "/account/sign-in",
+        forgot: "/account/forgot",
+        afterSignIn: "/",
+        nextStep: null,
+      }}
+    />
+  </body>
+</html>
+```
+
 ```ts app/pages/account/sign-out/index.ts
 import { Request, Response, redirect } from "@elements/app";
 import { signOut } from "@elements/auth";
@@ -122,14 +190,6 @@ export default function route(req: Request, res: Response) {
   redirect("/account/sign-in");
 }
 ```
-
-The two remaining pages are written the same way and need the
-`onResetRequested` hook:
-
-| Page | Route line | `links` members | Replaces |
-|---|---|---|---|
-| `forgot`, `<Forgot>` | `app.route("/account/forgot", forgot);` | `signIn` | `forgot: null` of the sign-in page |
-| `reset`, `<Reset>` | `app.route("/account/reset/:token", reset);` | `signIn`, `forgot`, `afterSignIn`, `nextStep` | Nothing. The reset email links to it. |
 
 ### Menu
 
@@ -142,9 +202,10 @@ app's layout links to the sign-out route.
 
 ### Hooks
 
-`onResetRequested` sends the reset email, and the forgot page needs it. The
-app makes the link from its own URL, its reset route and `data.token`, and
-sends its own `@email` template with the package's `<ResetBody>`.
+`onResetRequested` sends the reset email, and it needs no email package. The
+app makes the link from `getAppUrl()`, its reset route and `data.token`, and
+calls `email()` of `@elements/app` with its own `@email` template, which
+holds the package's `<ResetBody>`.
 
 ```ehtml app/emails/reset/index.ehtml
 import type { ResetEmailData } from "@elements/auth-password/models";
@@ -175,6 +236,16 @@ authPassword.configure({}, {
   },
 });
 ```
+
+In development the `config.jsoc` of a new app sets `email.live` to `false`,
+so Elements sends no email and writes each email, with its link, to the log
+of the job worker. `elements logs -service job` prints that log. With no
+`onResetRequested` hook the forgot page shows the same message, the package
+makes no link, and one line in the app's log says that no hook is configured.
+
+`@elements/email` adds a layout, a record of each message and a suppression
+list. With that package installed, the `onResetRequested` function calls its
+`send` in place of `email()`, as the Hooks section of its README says.
 
 `afterPassword` connects the package to `@elements/auth-two-factor`. The
 README of that package has the hook and the `nextStep` link.
@@ -239,7 +310,7 @@ The package awaits each hook, so a hook may query the database.
 |---|---|---|
 | `afterPassword` | `(user: User) => string \| undefined \| Promise<string \| undefined>` | Called after a correct password, before anyone is signed in. When it returns a challenge, such as the token of a two-factor challenge, the package does not sign the user in, and the form's answer is `{ signedIn: false, challenge }`. When it returns nothing, the package calls `auth.signIn(user.id)` and the answer is `{ signedIn: true, challenge: "" }`. |
 | `onSignUp` | `(user: User) => unknown` | Called after an account is created, in the same `db.tx()`. A throw removes the account. |
-| `onResetRequested` | `(data: ResetEmailData) => unknown` | Called in the job worker, in the `db.tx()` that made the reset token. A throw removes the token and fails the job, and the job runs again and makes a new token. Without the hook `requestReset` throws. |
+| `onResetRequested` | `(data: ResetEmailData) => unknown` | Called in the job worker, in the `db.tx()` that made the reset token. A throw removes the token and fails the job, and the job runs again and makes a new token. Without the hook `requestReset` makes no token and writes one line to the app's log, and the forgot page shows the same message as with the hook. |
 
 ## Pages
 
