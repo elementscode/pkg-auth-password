@@ -1,6 +1,7 @@
 export { configure, AuthPasswordHooks, AuthPasswordOptions } from "./configure";
 export * from "./models";
 export { resetEmailData } from "./resets";
+export { SAMPLE_PASSWORD, SampleCounts, SampleOptions, sample } from "./sample";
 export {
   canSignUp,
   isLocked,
