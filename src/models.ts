@@ -27,7 +27,10 @@ export interface ResetEmailData {
   /** The user's email address, which the email is sent to. */
   to: string;
 
-  /** The user's name. */
+  /**
+   * The user's name as it is stored, which a person typed at sign-up.
+   * `<ResetBody>` does not draw it.
+   */
   name: string;
 
   /** The subject of the email, which `<ResetBody>` also draws as its heading. */

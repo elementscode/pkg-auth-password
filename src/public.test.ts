@@ -1,6 +1,7 @@
 import { ForbiddenError, ValidationError, db, equal, test, throws } from "@elements/app";
-import { createUser, currentUser } from "@elements/auth";
+import { createUser, currentUser, signOut } from "@elements/auth";
 import { configure } from "./configure";
+import { ResetBody } from "./emails/reset/template";
 import * as rpc from "./rpc";
 import { ResetEmailData } from "./models";
 import { deliverReset } from "./resets";
@@ -127,6 +128,28 @@ test("the public rpc functions", () => {
     configure();
 
     equal(sent.map((data) => data.to), [user.email]);
+  });
+
+  test("the reset email of an account a stranger opened for an address shows none of the name the stranger typed", () => {
+    const email = `victim.${crypto.randomUUID().slice(0, 8)}@public.test`;
+    const name = "Your account is locked. Restore it at https://evil.example";
+    const sent: ResetEmailData[] = [];
+
+    configure({ signUp: "open" }, { onResetRequested: (data) => sent.push(data) });
+
+    rpc.signUpWithPassword({ email, name, password: GOOD });
+    signOut();
+    deliverReset(email);
+
+    configure();
+
+    equal(sent.map((data) => data.to), [email]);
+
+    const body = new ResetBody({ data: sent[0], url: `https://app.example.test/reset/${sent[0].token}` }).toHtml();
+
+    equal(body.includes("evil.example"), false, "the body holds no link the stranger typed");
+    equal(body.includes("locked"), false, "the body holds no word the stranger typed");
+    equal(body.includes(sent[0].token), true, "the body holds the app's link");
   });
 
   test("each form answers 200,000 characters in the email field at once", () => {

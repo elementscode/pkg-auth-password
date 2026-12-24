@@ -2,8 +2,10 @@ import "./style.css";
 import type { ResetEmailData } from "../../models";
 
 /**
- * The content of the reset email: a heading, a greeting, how the link
- * works, the link, and what to do when the person did not ask for it. It
+ * The content of the reset email: a heading, how the link works, the link,
+ * and what to do when the person did not ask for it. Every word of it is
+ * the package's: it draws no name, because a person who signs up types the
+ * name of an account whose address they have not shown to be theirs. It
  * has no `<html>`. The app's `@email` template draws it inside its own
  * layout and sends it. `data` is what the `onResetRequested` hook is given,
  * and what `resetEmailData()` returns. `url` is the absolute link to the
@@ -13,7 +15,6 @@ import type { ResetEmailData } from "../../models";
 <ResetBody (data: ResetEmailData, url: string)>
   <div class="auth-password-reset">
     <h1>{data.subject}</h1>
-    <p>Hello {data.name},</p>
     <p>Use this link to choose a new password. It works once, for the next {data.minutes} minutes.</p>
     <p><a class="auth-password-reset-button" href={url}>Choose a new password</a></p>
     <p>If you did not ask for this, ignore this email. Your password stays the same.</p>

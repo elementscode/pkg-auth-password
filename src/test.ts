@@ -462,7 +462,7 @@ test("password", () => {
     equal(throws(() => resetEmailData("00000000-0000-7000-8000-000000000000")) instanceof NotFoundError, true);
   });
 
-  test("the reset email's body holds the link the app gives it, the name and how long the link works, and no <html>", () => {
+  test("the reset email's body holds the link the app gives it and how long the link works, and no name and no <html>", () => {
     const data: ResetEmailData = {
       to: "dennis@password.test",
       name: "Dennis",
@@ -478,7 +478,7 @@ test("password", () => {
     const body = new ResetBody({ data, url }).toHtml();
 
     equal([...body.matchAll(/href='([^']*)'/g)].map((match) => match[1]), [url]);
-    equal(body.includes("Dennis"), true);
+    equal(body.includes("Dennis"), false);
     equal(body.includes("45"), true);
     equal(body.includes("<html"), false);
   });
