@@ -41,18 +41,17 @@ let placeholderHash = "";
  * The sessions a new password ends, called by setPassword. A user who sets
  * their own password keeps the session that set it and loses every other
  * one. A password set for a user by anyone else, or by a job or a script,
- * ends every session of that user. `session` of `@elements/app` has a call
- * for neither yet, so each branch is the one line that call goes on, and
- * setPassword ends no session today. resetPassword ends the user's sessions
- * itself.
+ * ends every session of that user, so whoever held the old password is
+ * signed out on every device.
  */
 function endSessionsAfterPassword(userId: string): void {
   if (session.isLoggedIn() && session.userId() === userId) {
-    // The call that ends every session of the signed-in user but this one.
+    session.logoutOthers();
+
     return;
   }
 
-  // The call that ends every session of the user with this id.
+  session.logoutUser(userId);
 }
 
 /**

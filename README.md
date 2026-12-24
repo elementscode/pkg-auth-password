@@ -286,7 +286,7 @@ Each function has the `@server` build tag and is imported from
 
 | Function | Result |
 |---|---|
-| `setPassword(userId, password): void` | Sets or replaces a user's password. Throws `ValidationError` under 10 characters. Ends no session and clears no lock. |
+| `setPassword(userId, password): void` | Sets or replaces a user's password. Throws `ValidationError` under 10 characters. When the signed-in user sets their own password, their other sessions end and this one stays. Set for a user by anyone else, or by a job or a script, every session of that user ends. Clears no lock. |
 | `sample({ users, password? }): { passwords: number }` | Sets `password`, or `SAMPLE_PASSWORD` (`"demo-password"`), for each user id of `users` that has no password, and returns how many it set. A user who has a password keeps it, so a second call sets none. Throws `ForbiddenError` on a deploy machine. |
 | `verifyPassword(email, password): User \| undefined` | The user, when the password is theirs. Undefined for a wrong email or password, a disabled user, or a locked email. Counts a wrong password. Signs nobody in. Call it outside a `db.tx()` that is rolled back for a wrong password, because the rollback would undo the count. |
 | `isLocked(email): boolean` | True while the email is locked. |
