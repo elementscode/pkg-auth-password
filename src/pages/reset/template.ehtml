@@ -2,7 +2,6 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
 import { MIN_PASSWORD_LENGTH, ResetForm } from "../../models";
@@ -34,8 +33,8 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
            role="status"
            description="Your password was changed. Sign in with the new one." />
 
-    <form e:if={data.valid && !state.done} onsubmit={() => submitForm(state, () => continueTo(chooseNewPassword(state.form), links), true)}>
-      <FormSection>
+    <form e:if={data.valid && !state.done} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(chooseNewPassword(state.form), links), true)}>
+      <div class="auth-password-view-fields">
         <Field label="New password"
                description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
                errors={state.errors.password ?? []}
@@ -45,13 +44,13 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
                          autocomplete="new-password"
                          minlength={MIN_PASSWORD_LENGTH} />
         </Field>
-      </FormSection>
+      </div>
 
-      <FormFooter>
+      <div class="auth-password-view-actions">
         <p class="auth-password-view-error" role="alert">{state.message}</p>
 
         <Button type="submit" variant="primary" block loading={state.busy}>Save password</Button>
-      </FormFooter>
+      </div>
     </form>
 
     <p class="auth-password-view-links">

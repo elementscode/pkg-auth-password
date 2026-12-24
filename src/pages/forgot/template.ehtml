@@ -1,7 +1,6 @@
 import "../../templates/form.css";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { ForgotForm } from "../../models";
@@ -9,8 +8,8 @@ import { sendReset } from "../../rpc";
 import type { ForgotData, ForgotLinks } from "./index";
 import { FormState, newFormState, submitForm } from "../../templates/form";
 
-/* What the page says once the form was accepted. The line it is written on
-   is always there, so the message moves nothing. */
+/* What the page says once the form was accepted. One line is held for it
+   under the button. */
 function sentText(state: FormState<ForgotForm>): string {
   if (!state.done) {
     return "";
@@ -33,8 +32,8 @@ function sentText(state: FormState<ForgotForm>): string {
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <form onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
-      <FormSection>
+    <form class="auth-password-view-form" onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
+      <div class="auth-password-view-fields">
         <Field label="Email" errors={state.errors.email ?? []} required>
           <Input type="email"
                  name="email"
@@ -43,13 +42,13 @@ function sentText(state: FormState<ForgotForm>): string {
                  autocapitalize="none"
                  spellcheck="false" />
         </Field>
-      </FormSection>
+      </div>
 
-      <FormFooter>
+      <div class="auth-password-view-actions">
         <p class="auth-password-view-error" role="alert">{state.message}</p>
 
         <Button type="submit" variant="primary" block loading={state.busy}>Email me a link</Button>
-      </FormFooter>
+      </div>
     </form>
 
     <p class="auth-password-view-status" role="status">{sentText(state)}</p>

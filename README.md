@@ -43,11 +43,11 @@ import forgot from "#app/pages/account/forgot";
 import reset from "#app/pages/account/reset";
 import signOut from "#app/pages/account/sign-out";
 
-app.route("/account/sign-in", signIn);
-app.route("/account/sign-up", signUp);
-app.route("/account/forgot", forgot);
-app.route("/account/reset/:token", reset);
-app.route("/account/sign-out", signOut);
+app.route("/signin", signIn);
+app.route("/signup", signUp);
+app.route("/password/forgot", forgot);
+app.route("/password/reset/:token", reset);
+app.route("/signout", signOut);
 ```
 
 ```ts app/pages/account/sign-in/index.ts
@@ -75,8 +75,8 @@ import { SignIn } from "@elements/auth-password/pages/sign-in/template";
     <SignIn
       {data}
       links={{
-        signUp: "/account/sign-up",
-        forgot: "/account/forgot",
+        signUp: "/signup",
+        forgot: "/password/forgot",
         afterSignIn: "/",
         nextStep: null,
       }}
@@ -110,7 +110,7 @@ import { SignUp } from "@elements/auth-password/pages/sign-up/template";
     <SignUp
       {data}
       links={{
-        signIn: "/account/sign-in",
+        signIn: "/signin",
         afterSignIn: "/",
         nextStep: null,
       }}
@@ -141,7 +141,7 @@ import { Forgot } from "@elements/auth-password/pages/forgot/template";
     <title>{data.title}</title>
   </head>
   <body>
-    <Forgot {data} links={{ signIn: "/account/sign-in" }} />
+    <Forgot {data} links={{ signIn: "/signin" }} />
   </body>
 </html>
 ```
@@ -171,8 +171,8 @@ import { Reset } from "@elements/auth-password/pages/reset/template";
     <Reset
       {data}
       links={{
-        signIn: "/account/sign-in",
-        forgot: "/account/forgot",
+        signIn: "/signin",
+        forgot: "/password/forgot",
         afterSignIn: "/",
         nextStep: null,
       }}
@@ -187,7 +187,7 @@ import { signOut } from "@elements/auth";
 
 export default function route(req: Request, res: Response) {
   signOut();
-  redirect("/account/sign-in");
+  redirect("/signin");
 }
 ```
 
@@ -198,7 +198,7 @@ app's layout links to the sign-out route.
 
 | Path | Label | Icon |
 |---|---|---|
-| `/account/sign-out` | Sign out | none |
+| `/signout` | Sign out | none |
 
 ### Hooks
 
@@ -231,7 +231,7 @@ authPassword.configure({}, {
     email({
       to: data.to,
       subject: data.subject,
-      body: new ResetEmail({ data, url: `${getAppUrl()}/account/reset/${data.token}` }),
+      body: new ResetEmail({ data, url: `${getAppUrl()}/password/reset/${data.token}` }),
     });
   },
 });
@@ -253,7 +253,7 @@ README of that package has the hook and the `nextStep` link.
 
 The services scaffold shows this package in a full app:
 `apps/services/setup/packages.ts` and
-`apps/services/app/pages/account/sign-in/template.ehtml`.
+`apps/services/app/pages/sign-in/template.ehtml`.
 
 ## Hooks
 

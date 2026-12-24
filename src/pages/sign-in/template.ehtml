@@ -1,7 +1,6 @@
 import "../../templates/form.css";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
-import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
@@ -30,8 +29,8 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <form onsubmit={() => submitForm(state, () => continueTo(signInWithPassword(state.form), links))}>
-      <FormSection>
+    <form class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signInWithPassword(state.form), links))}>
+      <div class="auth-password-view-fields">
         <Field label="Email" errors={state.errors.email ?? []} required>
           <Input type="email"
                  name="email"
@@ -48,15 +47,15 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
                          value={state.form.password}
                          autocomplete="current-password" />
         </Field>
-      </FormSection>
+      </div>
 
-      <FormFooter>
+      <div class="auth-password-view-actions">
         <p class="auth-password-view-error" role="alert">{state.message}</p>
 
         <Button type="submit" variant="primary" block loading={state.busy}>Sign in</Button>
 
         <slot name="note"/>
-      </FormFooter>
+      </div>
     </form>
 
     <p class="auth-password-view-links">
