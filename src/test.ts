@@ -318,14 +318,27 @@ test("password", () => {
     equal(resetCount(user.id), 0, "the link is made by the job, not by the request");
   });
 
-  test("with no onResetRequested hook, requestReset throws the same for a user and for an unknown email", () => {
+  test("with no onResetRequested hook, requestReset answers as it does with one, schedules no job and logs one line", () => {
     const user = makeUser("dennis");
     const unknown = uniqueEmail("unknown");
+    const logged: unknown[] = [];
+    const warn = console.warn;
 
     configure();
 
-    equal(throws(() => requestReset(user.email)).message, NO_RESET_HOOK);
-    equal(throws(() => requestReset(unknown)).message, NO_RESET_HOOK);
+    console.warn = (line: unknown) => {
+      logged.push(line);
+    };
+
+    try {
+      equal(requestReset(user.email), undefined);
+      equal(requestReset(unknown), undefined);
+    } finally {
+      console.warn = warn;
+    }
+
+    equal(logged, [NO_RESET_HOOK, NO_RESET_HOOK]);
+    equal(resetCount(user.id), 0);
     equal(scheduledResets(user.email), 0);
     equal(scheduledResets(unknown), 0);
   });

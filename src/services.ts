@@ -360,14 +360,18 @@ export function submitReset(form: ResetForm): PasswordResult {
  * `onResetRequested` hook emails it. The work done here is the same for
  * every address, and so is the answer, so the caller cannot tell whether
  * the email exists, by the answer or by how long the answer takes. With no
- * `onResetRequested` hook it throws for every address, because no email
- * could be sent.
+ * `onResetRequested` hook no email could be sent, so it schedules no job
+ * and writes one line to the server log that says so. The answer is the
+ * same as with a hook, for every address, so the forgot page shows a
+ * visitor the same message.
  *
  * @server
  */
 export function requestReset(address: string): void {
   if (!hasResetHook()) {
-    throw new Error(NO_RESET_HOOK);
+    console.warn(NO_RESET_HOOK);
+
+    return;
   }
 
   new SendResetJob({ email: normalizeEmail(address) }).schedule();

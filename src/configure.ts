@@ -138,9 +138,14 @@ export async function reportSignUpAsync(user: User): Promise<void> {
   }
 }
 
-/** What a function says when the app passed no `onResetRequested` hook. */
+/**
+ * What the package says when the app passed no `onResetRequested` hook:
+ * requestReset writes it to the server log, and reportResetRequested throws
+ * it.
+ */
 export const NO_RESET_HOOK =
-  "@elements/auth-password: pass an onResetRequested function to authPassword.configure() to send the reset email.";
+  "@elements/auth-password: no onResetRequested hook is configured, so no reset link was sent. " +
+  "Pass an onResetRequested function to authPassword.configure().";
 
 /**
  * True when the app passed an `onResetRequested` hook.
