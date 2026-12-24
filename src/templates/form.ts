@@ -26,6 +26,29 @@ export function newFormState<T>(): FormState<T> {
   return { errors: {}, message: "", busy: false, done: false };
 }
 
+/* What the fragment of the owner's sign-up link starts with: /signup#setup=<secret>. */
+const SETUP_FRAGMENT = "#setup=";
+
+/**
+ * The setup value of a page address's fragment, the part from "#", or ""
+ * when the fragment is not "#setup=" and a value. The owner's link to the
+ * sign-up page carries the setup secret there, because a browser sends the
+ * fragment to no server.
+ */
+export function setupFromFragment(fragment: string): string {
+  if (!fragment.startsWith(SETUP_FRAGMENT)) {
+    return "";
+  }
+
+  const value = fragment.slice(SETUP_FRAGMENT.length);
+
+  try {
+    return decodeURIComponent(value);
+  } catch (err) {
+    return value;
+  }
+}
+
 /**
  * The address of the page that follows a correct password, from the page's
  * own links: where a signed-in person goes, or the app's page for the step

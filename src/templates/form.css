@@ -43,6 +43,14 @@
     font-size: var(--text-sm);
   }
 
+  /* The message that sign-up is closed keeps its place and is not shown
+     until the browser has read the page's address, because the owner's
+     link carries its setup value after "#", where only the browser reads
+     it. The owner, whose page then draws the form, never sees the message. */
+  .auth-password-view-unread {
+    visibility: hidden;
+  }
+
   .auth-password-view-links {
     display: flex;
     flex-wrap: wrap;

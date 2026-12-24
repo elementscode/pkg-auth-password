@@ -3,7 +3,9 @@ import { createUser, findUser, findUserByEmail } from "@elements/auth";
 import { AuthPasswordOptions, configure } from "./configure";
 import loadSignUp from "./pages/sign-up";
 import { SignUp } from "./pages/sign-up/template";
+import { signUpWithPassword } from "./rpc";
 import { canSignUp, signUp, submitSignUp } from "./services";
+import { setupFromFragment } from "./templates/form";
 
 /*
  * The owner account: the sign-up that sends the app's ownerSetupSecret gets
@@ -292,49 +294,61 @@ test("the owner account", () => {
     equal(lines.filter((text) => text.includes(SECRET)), []);
   });
 
-  test("the sign-up page opened with the setup secret is open with sign-up closed, sends the secret with its form and puts it in no link", () => {
+  test("the setup value is read from the part of the address after #setup=, and from nowhere else", () => {
+    equal(setupFromFragment(`#setup=${SECRET}`), SECRET);
+    equal(setupFromFragment("#setup=a%20b%2Bc"), "a b+c");
+    equal(setupFromFragment("#setup=100%"), "100%", "a value that is not percent-encoded is taken as it is");
+
+    for (const fragment of ["", "#", "#setup", "#setup=", "#other=1", `#x&setup=${SECRET}`, `?setup=${SECRET}`, SECRET]) {
+      equal(setupFromFragment(fragment), "", fragment);
+    }
+  });
+
+  test("the sign-up page's load reads no setup value from the address a server is sent", () => {
     const role = uniqueRole();
     const headers: Record<string, string> = {};
 
     setUp({ signUp: "closed", firstUserRoles: [role] });
 
-    const plain = loadSignUp({ url: "/x/join" } as Request, {} as Response);
-    const data = loadSignUp({ url: `/x/join?plan=team&setup=${SECRET}` } as Request, response(headers));
-    const page = new SignUp({ data, links: { ...LINKS, signIn: `/x/enter${data.query}` } }).toHtml();
-
-    configure();
-
-    equal([plain.open, plain.setup], [false, ""]);
-    equal([data.open, data.setup, data.query], [true, SECRET, "?plan=team"]);
-    equal(headers, { "Referrer-Policy": "no-referrer" });
-    equal(hrefs(page), ["/x/enter?plan=team"]);
-    equal(page.includes("<form"), true);
-  });
-
-  test("the sign-up page opened with a wrong setup value, or with the secret after an owner exists, is closed and holds no setup value", () => {
-    const role = uniqueRole();
-    const wrongHeaders: Record<string, string> = {};
-
-    setUp({ signUp: "closed", firstUserRoles: [role] });
-
-    const wrong = loadSignUp({ url: "/x/join?setup=guess" } as Request, response(wrongHeaders));
-
-    signUp(form("owner", SECRET));
-
-    const late = loadSignUp({ url: `/x/join?setup=${SECRET}` } as Request, response({}));
-    const page = new SignUp({ data: late, links: LINKS }).toHtml();
+    // The query form is no way to send the secret: load treats it as any other query.
+    const closed = loadSignUp({ url: `/x/join?setup=${SECRET}` } as Request, response(headers));
+    const page = new SignUp({ data: closed, links: LINKS }).toHtml();
 
     setUp({ signUp: "open", firstUserRoles: [role] });
 
-    const open = loadSignUp({ url: `/x/join?setup=${SECRET}` } as Request, response({}));
+    const open = loadSignUp({ url: "/x/join?plan=team" } as Request, response(headers));
 
     configure();
 
-    equal([wrong.open, wrong.setup, wrong.query], [false, "", ""]);
-    equal(wrongHeaders, { "Referrer-Policy": "no-referrer" });
-    equal([late.open, late.setup, late.query], [false, "", ""]);
-    equal(page.includes(SECRET), false);
+    equal([closed.open, closed.setup], [false, ""]);
     equal(page.includes("<form"), false);
-    equal([open.open, open.setup, open.query], [true, "", ""]);
+    equal(page.includes("auth-password-view-unread"), true, "the closed message waits for the browser to read the address");
+    equal([open.open, open.setup, open.query], [true, "", "?plan=team"]);
+    equal(headers, {});
+  });
+
+  test("the page a browser opened with the setup value draws the form and sends the value, and the value is in no link", () => {
+    const role = uniqueRole();
+
+    setUp({ signUp: "closed", firstUserRoles: [role] });
+
+    // What the page's data is once the browser has read "#setup=" and the secret.
+    const data = { ...loadSignUp({ url: "/x/join?plan=team" } as Request, {} as Response), open: true, setup: setupFromFragment(`#setup=${SECRET}`) };
+    const page = new SignUp({ data, links: { ...LINKS, signIn: `/x/enter${data.query}` } }).toHtml();
+    const owner = { email: uniqueEmail("owner"), name: "Owner", password: GOOD, setup: data.setup };
+    const next = signUpWithPassword(owner);
+
+    // The same page after the owner exists, and with a wrong value: the form is refused.
+    const late = closed(() => signUpWithPassword({ ...owner, email: uniqueEmail("late") }));
+    const wrong = closed(() => signUpWithPassword({ ...owner, email: uniqueEmail("wrong"), setup: "guess" }));
+
+    configure();
+
+    equal(page.includes("<form"), true);
+    equal(page.includes(SECRET), false, "the value is in no field and no link");
+    equal(hrefs(page), ["/x/enter?plan=team"]);
+    equal(next, { signedIn: true, challenge: "" });
+    equal(findUserByEmail(owner.email)?.roles, [role]);
+    equal([late, wrong], [true, true]);
   });
 });

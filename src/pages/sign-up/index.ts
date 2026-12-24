@@ -2,8 +2,8 @@ import { Request, Response } from "@elements/app";
 import { currentUser } from "@elements/auth";
 import { authPasswordOptions } from "../../configure";
 import type { AfterPasswordLinks } from "../../models";
-import { canSignUp, createsOwner } from "../../services";
-import { pageQueryWithoutSetup, setupValue } from "../query";
+import { canSignUp } from "../../services";
+import { pageQuery } from "../query";
 
 /**
  * The addresses the sign-up page links to. The app's page passes them to
@@ -29,17 +29,19 @@ export interface SignUpData {
   signedIn: boolean;
 
   /**
-   * True when the form takes an account: sign-up is open, or the page was
-   * opened with the app's `ownerSetupSecret` and the app has no owner
-   * account yet.
+   * True when the page draws the form. `load` returns true when sign-up is
+   * open. In the browser the page sets it to true when its address carries
+   * a setup value after "#", and signUp then decides whether that value
+   * creates the owner account.
    */
   open: boolean;
 
   /**
-   * The `setup` value of the page's address when it is the app's
-   * `ownerSetupSecret` and the app has no owner account yet, and ""
-   * otherwise. The form sends it, and that sign-up creates the owner
-   * account.
+   * The setup value the form sends. `load` returns "": the value is the
+   * part of the page's address after "#setup=", which a browser sends to
+   * no server, so `load` never sees it. In the browser the page reads it
+   * into this member and takes it out of the address bar. The sign-up that
+   * sends the app's `ownerSetupSecret` creates the owner account.
    */
   setup: string;
 
@@ -57,7 +59,8 @@ export interface SignUpData {
   /**
    * The query string of the page's address, such as "?plan=team", or "".
    * The app's page adds it to the links it passes when the next page needs
-   * what the address carries. It never holds the `setup` value.
+   * what the address carries. The setup value is after "#" and is no part
+   * of it.
    */
   query: string;
 }
@@ -65,27 +68,20 @@ export interface SignUpData {
 /**
  * Loads the sign-up page. The page is public, so it calls no `authorize`.
  * It redirects nowhere: for a person who is already signed in `signedIn`
- * is true, and the app's route sends them on. For an address with a
- * `setup` value the response has the header `Referrer-Policy:
- * no-referrer`, so the browser sends that address to no other page.
+ * is true, and the app's route sends them on. It reads no setup value: the
+ * owner's link carries the value after "#", and a browser sends that part
+ * of an address to no server and to no other page.
  */
 export default function load(req: Request, res: Response): SignUpData {
-  const setup = setupValue(req);
-  const owner = createsOwner(setup);
-
-  if (setup !== "") {
-    res.setHeader("Referrer-Policy", "no-referrer");
-  }
-
   return {
     title: "Create an Account",
     signedIn: currentUser() !== undefined,
-    open: owner || canSignUp(),
-    setup: owner ? setup : "",
+    open: canSignUp(),
+    setup: "",
     askName: authPasswordOptions().signUpName,
     name: "",
     email: "",
     password: "",
-    query: pageQueryWithoutSetup(req),
+    query: pageQuery(req),
   };
 }

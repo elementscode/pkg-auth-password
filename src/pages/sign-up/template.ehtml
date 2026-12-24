@@ -9,7 +9,7 @@ import { PasswordInput } from "@elements/ui/password-input";
 import { EMAIL_TAKEN, MIN_PASSWORD_LENGTH, SignUpForm } from "../../models";
 import { signUpWithPassword } from "../../rpc";
 import type { SignUpData, SignUpLinks } from "./index";
-import { FormState, continueTo, newFormState, submitForm } from "../../templates/form";
+import { FormState, continueTo, newFormState, setupFromFragment, submitForm } from "../../templates/form";
 
 /* True when the server answered that the email already has an account. */
 function emailTaken(state: FormState<SignUpForm>): boolean {
@@ -26,6 +26,33 @@ function onEmailInput(state: FormState<SignUpForm>): void {
   if (emailTaken(state)) {
     state.errors = { ...state.errors, email: [] };
   }
+}
+
+/** What the page knows once the browser has read its address. */
+export interface AddressState {
+  /** True once the browser has read the part of the address after "#". */
+  read: boolean;
+}
+
+/*
+ * Runs in the browser when the page opens. The owner's link is the sign-up
+ * page's address with "#setup=" and the setup secret. A browser sends the
+ * part after "#" to no server, so the server's log, a proxy and the next
+ * page never hold it. The value is kept in `data.setup`, which the form
+ * sends, and is taken out of the address bar. The page then draws the
+ * form, and signUp decides whether the value creates the owner account.
+ */
+function readAddress(data: SignUpData, address: AddressState): void {
+  const setup = setupFromFragment(window.location.hash);
+
+  if (setup !== "") {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+
+    data.setup = setup;
+    data.open = true;
+  }
+
+  address.read = true;
 }
 
 /**
@@ -49,11 +76,14 @@ function onEmailInput(state: FormState<SignUpForm>): void {
   data: SignUpData,
   links: SignUpLinks,
   private state: FormState<SignUpForm> = newFormState(),
-)>
+  private address: AddressState = { read: false },
+) oninit={() => readAddress(data, address)}>
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
+    <div e:if={!data.open} class={address.read ? "auth-password-view-closed" : "auth-password-view-closed auth-password-view-unread"}>
+      <Alert variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
+    </div>
 
     <form e:if={data.open} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signUpWithPassword({ email: data.email, name: data.name, password: data.password, setup: data.setup }), links))}>
       <FormSection>

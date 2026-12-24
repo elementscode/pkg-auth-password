@@ -15,8 +15,9 @@ export interface AuthPasswordOptions {
 
   /**
    * The secret of the deploy that makes a sign-up the owner account. The
-   * owner opens the app's sign-up page once with `?setup=` and this value,
-   * and that account gets `firstUserRoles`. It works while no user holds
+   * owner opens the app's sign-up page once with `#setup=` and this value
+   * after the page's address, and that account gets `firstUserRoles`. A
+   * browser sends the part of an address after "#" to no server. It works while no user holds
    * one of those roles. An app reads it from an environment variable with
    * `env!()` in config.jsoc. Without a value, or with one that is only
    * spaces, no sign-up gets a role.
