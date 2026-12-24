@@ -16,7 +16,7 @@ import { AuthPasswordOptions, NO_RESET_HOOK, configure } from "./configure";
 import { ResetBody } from "./emails/reset/template";
 import { hashPassword, verifyHash } from "./hash";
 import { SendResetJob } from "./jobs/send-reset";
-import { EMAIL_TAKEN, ForgotForm, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, ResetEmailData } from "./models";
+import { EMAIL_TAKEN, ForgotForm, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, RESET_EMAIL_MINUTES, ResetEmailData } from "./models";
 import loadForgot from "./pages/forgot";
 import { Forgot } from "./pages/forgot/template";
 import loadReset from "./pages/reset";
@@ -395,6 +395,14 @@ test("password", () => {
 
     deliverReset(user.email);
     deliverReset(uniqueEmail("unknown"));
+
+    // The first link is older than the time in which a user gets one email.
+    db.query`
+      update authPassword.resets
+      set createdAt = now() - ${RESET_EMAIL_MINUTES + 1}::int * interval '1 minute'
+      where userId = ${user.id}
+    `;
+
     deliverReset(user.email);
 
     configure();

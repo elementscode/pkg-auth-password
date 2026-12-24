@@ -43,9 +43,10 @@ authPassword.configure(config.authPassword as AuthPasswordOptions);
 
 The cast is there because a value read from `config.jsoc` is typed `string`.
 The package's pages are public. The owner opens the app's sign-up page once
-with the setup secret, as `?setup=` and the value of `OWNER_SETUP_SECRET`
-after the page's address, and the account created on that page gets
-`firstUserRoles`. With the default `signUp: "closed"` the sign-up page takes
+with `#setup=` and the value of `OWNER_SETUP_SECRET` after the page's
+address, as `/signup#setup=<secret>`, and the account created on that page
+gets `firstUserRoles`. A browser sends the part of an address after `#` to
+no server, so no request log holds the value. With the default `signUp: "closed"` the sign-up page takes
 that one account and says that sign-up is closed on every other visit.
 
 ### Routes
@@ -224,14 +225,13 @@ data, as `$.data.email = "ada@example.test"`, and clicking the submit button.
 | Data type | Fields | Other members `load` sets |
 |---|---|---|
 | `SignInData` | `email`, `password` | `signedIn`, which the app's route may redirect on, and `query`. |
-| `SignUpData` | `name`, `email`, `password` | `signedIn`, `query`, `open`, true when the form takes an account, and `setup`, the setup secret the form sends when the address carried it and the app has no owner account. |
+| `SignUpData` | `name`, `email`, `password` | `signedIn`, `query`, `open`, true when the page draws the form, and `setup`, `""` from `load`. In the browser the page reads the value after `#setup=` into `setup`, sets `open` and takes the value out of the address bar. |
 | `ForgotData` | `email` | None. |
 | `ResetData` | `password` | `valid`, whether the token in `req.params.token` can still be used. |
 
 `query` is the query string of the page's address. An app that carries a
 value such as `?plan=team` ends its `signUp` and `signIn` links with it.
-The sign-up page's `query` leaves the `setup` value out, and the page
-answers an address with a `setup` value with `Referrer-Policy: no-referrer`.
+The setup value is after `#`, so it is no part of `query` or of a link.
 
 Every member of a links type (`SignInLinks`, `SignUpLinks`, `ForgotLinks`,
 `ResetLinks`) is required.
@@ -272,8 +272,9 @@ server answers is sent once.
 `requestReset` schedules `SendResetJob`, and the job worker runs it. For an
 active user the job makes a token and calls `onResetRequested`. For any
 other address the job does nothing, so the forgot form does not say whether
-an address is a user. A link works once, for `resetExpiresMinutes`. A second
-request makes a second link, and both work until one is used.
+an address is a user. A link works once, for `resetExpiresMinutes`. A request
+for a user who has a working link less than 5 minutes old sends no second
+email, and the form answers as it does for any address. The row of a link is deleted when the link is used or expires.
 
 `<ResetBody>` takes `data` and `url`, the absolute link the app made. It has
 no `<html>`. Its link has the class `auth-password-reset-button`.
@@ -294,7 +295,7 @@ Each function has the `@server` build tag and is imported from
 | `requestReset(email): void` | Schedules a `SendResetJob` for the address. With no `onResetRequested` hook no job is scheduled. |
 | `resetEmailData(userId): ResetEmailData` | Makes a reset token for a user and returns the data of its email, for a reset email no person asked for. Sends nothing and calls no hook. Throws `NotFoundError` for an unknown id. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
-| `resetPassword(token, password): User` | Sets the new password. The user's other unused links stop working. Clears the lock and ends every session of the user. Signs nobody in. |
+| `resetPassword(token, password): User` | Sets the new password. The link's row and the user's other links are deleted. Clears the lock and ends every session of the user. Signs nobody in. |
 | `submitSignIn({ email, password })`, `submitSignUp({ email, name, password, setup? })`, `submitForgot({ email })` | What each form does. The first two return a `PasswordResult`, `{ signedIn: boolean, challenge: string }`. |
 
 The `@rpc` functions the four forms call are exported, so an app's own page
@@ -318,4 +319,6 @@ Schema `authPassword`. The package has no enum type.
 | Password hash | Node's `crypto.scrypt` (N 32768, r 8, p 1) with a random 16 byte salt. |
 | Minimum password length | 10 (`MIN_PASSWORD_LENGTH`) |
 | Reset token | 32 random bytes. The table keeps its SHA-256. |
+| Reset email | None for a user whose newest working link is less than 5 minutes old (`RESET_EMAIL_MINUTES`). |
+| Email address | One mailbox, at most 254 characters. Every form refuses any other text. |
 | Lock | 5 wrong passwords in a row (`MAX_FAILED_ATTEMPTS`) lock the email for 15 minutes (`LOCK_MINUTES`), whether or not the email is a user. While it is locked every password is refused. |

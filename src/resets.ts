@@ -1,7 +1,7 @@
 import { NotFoundError, db } from "@elements/app";
 import { User, findUser, findUserByEmail, hashToken, newToken } from "@elements/auth";
 import { authPasswordOptions, reportResetRequested } from "./configure";
-import { ResetEmailData } from "./models";
+import { RESET_EMAIL_MINUTES, ResetEmailData } from "./models";
 
 /*
  * Reset links: making one, and handing the data of its email to the app.
@@ -86,6 +86,29 @@ export function resetEmailData(userId: string): ResetEmailData {
   return newResetEmail(user);
 }
 
+/*
+ * Removes every reset whose link no longer works because its time ran out.
+ * A link that was used is removed by resetPassword when it is used.
+ */
+function removeExpiredResets(): void {
+  db.query`
+    delete from authPassword.resets
+    where expiresAt <= now()
+  `;
+}
+
+/* True when a link that still works was made for the user in the last RESET_EMAIL_MINUTES. */
+function hasRecentReset(userId: string): boolean {
+  return !db.query`
+    select 1
+    from authPassword.resets
+    where userId = ${userId}
+      and usedAt is null
+      and expiresAt > now()
+      and createdAt > now() - ${RESET_EMAIL_MINUTES}::int * interval '1 minute'
+  `.empty();
+}
+
 /**
  * Makes a reset link and gives the data of its email to the app's
  * `onResetRequested` hook, when the address is an active user. For any
@@ -93,9 +116,17 @@ export function resetEmailData(userId: string): ResetEmailData {
  * so a hook that throws removes the link. SendResetJob calls it, and the
  * throw runs the job again, which makes a new link.
  *
+ * A user gets one email in RESET_EMAIL_MINUTES: while a link made in that
+ * time still works, a further request makes no link and calls no hook, and
+ * the person uses the email they have. Requests for one user at the same
+ * moment are taken one after the other, so they send one email. Each call
+ * removes the links whose time ran out.
+ *
  * @server
  */
 export function deliverReset(address: string): void {
+  removeExpiredResets();
+
   const user = findUserByEmail(address);
 
   if (!user || user.disabledAt) {
@@ -103,6 +134,12 @@ export function deliverReset(address: string): void {
   }
 
   db.tx(() => {
+    db.query`select pg_advisory_xact_lock(hashtext(${`authPassword.resets:${user.id}`}))`;
+
+    if (hasRecentReset(user.id)) {
+      return;
+    }
+
     reportResetRequested(newResetEmail(user));
   });
 }

@@ -29,9 +29,6 @@ import {
   SignUpForm,
 } from "./models";
 
-/* An email address is at most 254 characters. Longer text is never counted. */
-const MAX_EMAIL_LENGTH = 254;
-
 const TOO_SHORT = `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
 
 /*
@@ -120,10 +117,12 @@ function lockAttempts(address: string): void {
  * function auth.countFailure, which two-factor calls too: a count older
  * than LOCK_MINUTES starts again at one, the count that reaches
  * MAX_FAILED_ATTEMPTS locks the email for LOCK_MINUTES and starts again at
- * zero, and a lock that has not ended stays as it is.
+ * zero, and a lock that has not ended stays as it is. Text that is not the
+ * address of one mailbox, which is at most 254 characters, is no user's
+ * email and is never stored.
  */
 function recordFailure(address: string): void {
-  if (address.length > MAX_EMAIL_LENGTH) {
+  if (!isEmail(address)) {
     return;
   }
 
@@ -478,9 +477,10 @@ export function resetPassword(token: string, password: string): User {
   }
 
   return db.tx(() => {
+    // The row of a link is removed when the link is used, so a token is
+    // found once. Of two requests with one token, the second finds no row.
     const reset = db.query<{ userId: string }>`
-      update authPassword.resets
-      set usedAt = now()
+      delete from authPassword.resets
       where tokenHash = ${hashToken(token)}
         and usedAt is null
         and expiresAt > now()
@@ -493,12 +493,11 @@ export function resetPassword(token: string, password: string): User {
       throw new ValidationError("This link is not valid or has expired. Ask for a new one.");
     }
 
-    // Every other link sent to the user stops working with this one.
+    // Every other link sent to the user stops working with this one, and
+    // its row is removed too.
     db.query`
-      update authPassword.resets
-      set usedAt = now()
+      delete from authPassword.resets
       where userId = ${user.id}
-        and usedAt is null
     `;
 
     setPassword(user.id, password);

@@ -8,6 +8,12 @@ export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCK_MINUTES = 15;
 
 /**
+ * A user is sent one reset email in this many minutes. A request made while
+ * a link from that time still works sends no second email.
+ */
+export const RESET_EMAIL_MINUTES = 5;
+
+/**
  * The message under the email field of the sign-up form when the email is
  * already a user. The sign-up page puts a link to the sign-in page after it.
  */
@@ -96,8 +102,8 @@ export interface SignUpForm {
   password: string;
 
   /**
-   * The `setup` value of the sign-up page's address, which the page sends
-   * with the form. The sign-up that sends the app's `ownerSetupSecret`
+   * The value after `#setup=` in the sign-up page's address, which the page
+   * reads in the browser and sends with the form. The sign-up that sends the app's `ownerSetupSecret`
    * creates the owner account.
    */
   setup?: string;
