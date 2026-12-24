@@ -2,6 +2,7 @@ import "../../templates/form.css";
 import { Alert } from "@elements/ui/alert";
 import { Button } from "@elements/ui/button";
 import { Field, FieldError } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { PasswordInput } from "@elements/ui/password-input";
@@ -53,7 +54,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
     <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
 
     <form e:if={data.open} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signUpWithPassword(state.form), links))}>
-      <div class="auth-password-view-fields">
+      <FormSection>
         <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
           <Input name="name"
                  value={state.form.name}
@@ -87,15 +88,15 @@ function onEmailInput(state: FormState<SignUpForm>): void {
                          autocomplete="new-password"
                          minlength={MIN_PASSWORD_LENGTH} />
         </Field>
-      </div>
+      </FormSection>
 
-      <div class="auth-password-view-actions">
+      <FormFooter>
         <p class="auth-password-view-error" role="alert">{state.message}</p>
 
         <Button type="submit" variant="primary" block loading={state.busy}>Create account</Button>
 
         <slot name="note"/>
-      </div>
+      </FormFooter>
     </form>
 
     <p class="auth-password-view-links">

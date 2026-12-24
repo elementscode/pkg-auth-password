@@ -9,37 +9,27 @@
     margin-inline: auto;
   }
 
-  /* A form is one group of fields and its button, with no rule and no
-     band of space between them. */
+  /* A form is a FormSection, which holds the fields, and a FormFooter,
+     which holds the form's message, the submit button and the app's note.
+     The two are drawn with no gap of the form's own between them, so the
+     button is one line for the last field's message and one line for the
+     form's message under the last field. */
   .auth-password-view-form {
     display: flex;
     flex-direction: column;
     gap: 0;
   }
 
-  /* Each field keeps one line under its control for its message, and that
-     line is most of the space between two fields. */
-  .auth-password-view-fields {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-inline-size: 0;
-  }
-
-  /* The form's message, the submit button and the app's note under it. */
-  .auth-password-view-actions {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    min-inline-size: 0;
-  }
-
   /* The message for the whole form, on a line of its own over the submit
      button. The line keeps its height while it is empty, so a message
-     never moves the button or the fields. */
+     never moves the button or the fields. It starts where the line of the
+     last field's message ends: the negative margin is the part of the
+     footer's padding that is left under that line. */
   .auth-password-view-error {
+    flex: 1 1 100%;
     min-block-size: 1lh;
     margin: 0;
+    margin-block-start: calc(var(--space-2) * -1);
     color: var(--danger-ink);
     font-size: var(--text-sm);
   }

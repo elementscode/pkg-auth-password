@@ -1,6 +1,7 @@
 import "../../templates/form.css";
 import { Button } from "@elements/ui/button";
 import { Field } from "@elements/ui/field";
+import { FormFooter, FormSection } from "@elements/ui/form-section";
 import { Input } from "@elements/ui/input";
 import { PageHeader } from "@elements/ui/page-header";
 import { ForgotForm } from "../../models";
@@ -33,7 +34,7 @@ function sentText(state: FormState<ForgotForm>): string {
     <PageHeader title={data.title} />
 
     <form class="auth-password-view-form" onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
-      <div class="auth-password-view-fields">
+      <FormSection>
         <Field label="Email" errors={state.errors.email ?? []} required>
           <Input type="email"
                  name="email"
@@ -42,13 +43,13 @@ function sentText(state: FormState<ForgotForm>): string {
                  autocapitalize="none"
                  spellcheck="false" />
         </Field>
-      </div>
+      </FormSection>
 
-      <div class="auth-password-view-actions">
+      <FormFooter>
         <p class="auth-password-view-error" role="alert">{state.message}</p>
 
         <Button type="submit" variant="primary" block loading={state.busy}>Email me a link</Button>
-      </div>
+      </FormFooter>
     </form>
 
     <p class="auth-password-view-status" role="status">{sentText(state)}</p>
