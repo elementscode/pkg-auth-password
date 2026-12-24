@@ -56,6 +56,7 @@ export default function route(req: Request, res: Response) {
 ```
 
 ```ehtml app/pages/account/sign-in/template.ehtml
+import "#app/shared/styles/page.css";
 import type { SignInData } from "@elements/auth-password/pages/sign-in";
 import { SignIn } from "@elements/auth-password/pages/sign-in/template";
 
