@@ -8,12 +8,14 @@ import {
   hasUsers,
   hashToken,
   isEmail,
+  listUsers,
   newToken,
   normalizeEmail,
+  normalizeRoles,
   signIn,
 } from "@elements/auth";
 import { NO_RESET_HOOK, afterPassword, authPasswordOptions, hasResetHook, reportSignUp } from "./configure";
-import { hashPassword, verifyHash } from "./hash";
+import { hashPassword, sameSecret, verifyHash } from "./hash";
 import { SendResetJob } from "./jobs/send-reset";
 import {
   EMAIL_TAKEN,
@@ -226,23 +228,56 @@ export function verifyPassword(email: string, password: string): User | undefine
   });
 }
 
-/**
- * True when signUp takes a new account: sign-up is "open", or it is
- * "closed" and no user exists yet.
- *
- * @server
+/*
+ * True when the app has its owner account. With `firstUserRoles` it is a
+ * user who holds one of those roles, however that user was added. With no
+ * `firstUserRoles` it is any user.
  */
-export function canSignUp(): boolean {
-  return authPasswordOptions().signUp === "open" || !hasUsers();
+function hasOwner(): boolean {
+  const roles = normalizeRoles(authPasswordOptions().firstUserRoles);
+
+  if (roles.length === 0) {
+    return hasUsers();
+  }
+
+  return listUsers().some((user) => user.roles.some((role) => roles.includes(role)));
 }
 
 /**
- * Creates a user with a password and returns the user. With sign-up
- * "closed" it works only while no user exists. The first user gets
- * `firstUserRoles`. The `onSignUp` hook runs in the same transaction. It
- * does not sign the user in. A blank name is refused unless the
- * `signUpName` option is false. An email that is already a user is refused
- * with EMAIL_TAKEN as the email field's message.
+ * True when a sign-up that sends this `setup` value creates the owner
+ * account: the value is the app's `ownerSetupSecret`, and the app has no
+ * owner account yet. The users are read only for the right secret.
+ *
+ * @server
+ */
+export function createsOwner(setup: string | undefined): boolean {
+  if (typeof setup !== "string" || !sameSecret(setup, authPasswordOptions().ownerSetupSecret)) {
+    return false;
+  }
+
+  return !hasOwner();
+}
+
+/**
+ * True when signUp takes a new account: sign-up is "open", or `setup` is
+ * the app's `ownerSetupSecret` and the app has no owner account yet.
+ *
+ * @server
+ */
+export function canSignUp(setup?: string): boolean {
+  return authPasswordOptions().signUp === "open" || createsOwner(setup);
+}
+
+/**
+ * Creates a user with a password and returns the user. A form whose
+ * `setup` is the app's `ownerSetupSecret` creates the owner account, with
+ * `firstUserRoles`, while no user holds one of those roles, whatever the
+ * `signUp` option is. Every other form creates a user with no role when
+ * sign-up is "open" and is refused when it is "closed". The `onSignUp`
+ * hook runs in the same transaction. It does not sign the user in. A blank
+ * name is refused unless the `signUpName` option is false. An email that
+ * is already a user is refused with EMAIL_TAKEN as the email field's
+ * message.
  *
  * @server
  */
@@ -262,12 +297,13 @@ export function signUp(form: SignUpForm): User {
   });
 
   return db.tx(() => {
-    // One sign-up at a time, so two people cannot both be the first user.
+    // One sign-up at a time, so two people who send the setup secret at the
+    // same moment cannot both create the owner account.
     db.query`select pg_advisory_xact_lock(hashtext('authPassword.signUp'))`;
 
-    const first = !hasUsers();
+    const owner = createsOwner(form.setup);
 
-    if (!first && authPasswordOptions().signUp !== "open") {
+    if (!owner && authPasswordOptions().signUp !== "open") {
       throw new ForbiddenError("Sign-up is closed.");
     }
 
@@ -278,7 +314,7 @@ export function signUp(form: SignUpForm): User {
     const user = createUser({
       email: form.email,
       name: form.name,
-      roles: first ? authPasswordOptions().firstUserRoles : [],
+      roles: owner ? authPasswordOptions().firstUserRoles : [],
     });
 
     setPassword(user.id, form.password);

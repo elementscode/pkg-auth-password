@@ -22,6 +22,7 @@ const config = {
   authPassword: {
     signUp: "open",
     firstUserRoles: ["owner"],
+    ownerSetupSecret: "development-only-owner-setup-secret",
   },
 };
 
@@ -65,7 +66,7 @@ function hrefs(page: string): string[] {
 
 test("the readme's pages pass their links, and the reset email's link is the app's URL, route and token", () => {
   const signIn = { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "" };
-  const signUp = { title: "Create an Account", signedIn: false, open: true, askName: true, name: "", email: "", password: "", query: "" };
+  const signUp = { title: "Create an Account", signedIn: false, open: true, setup: "", askName: true, name: "", email: "", password: "", query: "" };
   const links = { signIn: "/account/sign-in", afterSignIn: "/", nextStep: null };
 
   const expired = { title: "Choose a New Password", token: "x", valid: false, password: "" };

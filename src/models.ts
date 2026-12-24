@@ -94,6 +94,13 @@ export interface SignUpForm {
   email: string;
   name: string;
   password: string;
+
+  /**
+   * The `setup` value of the sign-up page's address, which the page sends
+   * with the form. The sign-up that sends the app's `ownerSetupSecret`
+   * creates the owner account.
+   */
+  setup?: string;
 }
 
 /** The values of the forgot-password form. */

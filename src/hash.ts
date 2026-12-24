@@ -2,7 +2,7 @@
 // payroll entry in elements/notes/2026-12-22-package-system-issues.md), so
 // crypto is imported by its plain name. Every function here has the @server
 // build tag. Change this back to "#crypto" when the redirect resolves.
-import { randomBytes, scrypt, timingSafeEqual } from "#crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "#crypto";
 
 /*
  * scrypt parameters for a new password. They are written into each hash, so
@@ -88,4 +88,23 @@ export function verifyHash(password: string, hash: string): boolean {
   const key = deriveKey(password, salt, cost, blockSize, parallel, expected.length);
 
   return timingSafeEqual(key, expected);
+}
+
+/**
+ * True when two secrets are the same text. Each is hashed with SHA-256, so
+ * the two buffers compared have one length whatever was typed, and they are
+ * compared in constant time. A secret that is empty or only spaces equals
+ * nothing, itself included.
+ *
+ * @server
+ */
+export function sameSecret(presented: string, secret: string): boolean {
+  if (presented.trim() === "" || secret.trim() === "") {
+    return false;
+  }
+
+  const left = createHash("sha256").update(presented, "utf8").digest();
+  const right = createHash("sha256").update(secret, "utf8").digest();
+
+  return timingSafeEqual(left, right);
 }

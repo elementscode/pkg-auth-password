@@ -2,8 +2,8 @@ import { Request, Response } from "@elements/app";
 import { currentUser } from "@elements/auth";
 import { authPasswordOptions } from "../../configure";
 import type { AfterPasswordLinks } from "../../models";
-import { canSignUp } from "../../services";
-import { pageQuery } from "../query";
+import { canSignUp, createsOwner } from "../../services";
+import { pageQueryWithoutSetup, setupValue } from "../query";
 
 /**
  * The addresses the sign-up page links to. The app's page passes them to
@@ -28,8 +28,20 @@ export interface SignUpData {
    */
   signedIn: boolean;
 
-  /** False when sign-up is closed and a user already exists. */
+  /**
+   * True when the form takes an account: sign-up is open, or the page was
+   * opened with the app's `ownerSetupSecret` and the app has no owner
+   * account yet.
+   */
   open: boolean;
+
+  /**
+   * The `setup` value of the page's address when it is the app's
+   * `ownerSetupSecret` and the app has no owner account yet, and ""
+   * otherwise. The form sends it, and that sign-up creates the owner
+   * account.
+   */
+  setup: string;
 
   /** The `signUpName` option: true when the form asks for a name. */
   askName: boolean;
@@ -45,7 +57,7 @@ export interface SignUpData {
   /**
    * The query string of the page's address, such as "?plan=team", or "".
    * The app's page adds it to the links it passes when the next page needs
-   * what the address carries.
+   * what the address carries. It never holds the `setup` value.
    */
   query: string;
 }
@@ -53,17 +65,27 @@ export interface SignUpData {
 /**
  * Loads the sign-up page. The page is public, so it calls no `authorize`.
  * It redirects nowhere: for a person who is already signed in `signedIn`
- * is true, and the app's route sends them on.
+ * is true, and the app's route sends them on. For an address with a
+ * `setup` value the response has the header `Referrer-Policy:
+ * no-referrer`, so the browser sends that address to no other page.
  */
 export default function load(req: Request, res: Response): SignUpData {
+  const setup = setupValue(req);
+  const owner = createsOwner(setup);
+
+  if (setup !== "") {
+    res.setHeader("Referrer-Policy", "no-referrer");
+  }
+
   return {
     title: "Create an Account",
     signedIn: currentUser() !== undefined,
-    open: canSignUp(),
+    open: owner || canSignUp(),
+    setup: owner ? setup : "",
     askName: authPasswordOptions().signUpName,
     name: "",
     email: "",
     password: "",
-    query: pageQuery(req),
+    query: pageQueryWithoutSetup(req),
   };
 }

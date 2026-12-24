@@ -51,7 +51,7 @@ const SIGN_IN_LINKS = { ...AFTER, forgot: "/x/forgot-it", signUp: "/x/join?plan=
 const SIGN_UP_LINKS = { ...AFTER, signIn: "/x/enter" };
 const RESET_LINKS = { ...AFTER, signIn: "/x/enter", forgot: "/x/forgot-it" };
 const EMPTY = { name: "", email: "", password: "" };
-const SIGN_UP_DATA = { title: "Create an Account", signedIn: false, open: true, askName: true, ...EMPTY, query: "" };
+const SIGN_UP_DATA = { title: "Create an Account", signedIn: false, open: true, setup: "", askName: true, ...EMPTY, query: "" };
 const RESET_DATA = { title: "Choose a New Password", token: "x", valid: true, password: "" };
 
 /* Every address a page links to, in the order of the page. */
@@ -265,24 +265,21 @@ test("password", () => {
     equal(Object.keys(err.errors ?? {}).sort(), ["email", "name", "password"]);
   });
 
-  test("signUp with sign-up closed takes the first user, who gets firstUserRoles, then refuses", () => {
-    configure({ signUp: "closed", firstUserRoles: ["owner", "employee"] });
-
-    // Closed sign-up depends on the whole table, so this test empties it
+  test("with no ownerSetupSecret configured, nobody gets firstUserRoles by signing up, and closed sign-up takes no account", () => {
+    // The first account depends on the whole table, so this test empties it
     // inside its own transaction, which is rolled back.
     db.query`delete from auth.users`;
 
-    equal(canSignUp(), true);
+    configure({ signUp: "closed", firstUserRoles: ["owner", "employee"] });
 
-    const owner = signUp({ email: uniqueEmail("owner"), name: "Owner", password: GOOD });
-
-    equal(owner.roles, ["employee", "owner"]);
     equal(canSignUp(), false);
-    equal(throws(() => signUp({ email: uniqueEmail("second"), name: "Second", password: GOOD })) instanceof ForbiddenError, true);
+    equal(canSignUp(""), false);
+    equal(throws(() => signUp({ email: uniqueEmail("first"), name: "First", password: GOOD })) instanceof ForbiddenError, true);
+    equal(throws(() => signUp({ email: uniqueEmail("first"), name: "First", password: GOOD, setup: "" })) instanceof ForbiddenError, true);
 
     configure({ signUp: "open", firstUserRoles: ["owner"] });
 
-    equal(signUp({ email: uniqueEmail("third"), name: "Third", password: GOOD }).roles, []);
+    equal(signUp({ email: uniqueEmail("first"), name: "First", password: GOOD }).roles, []);
 
     configure();
   });

@@ -37,7 +37,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
  * the app's page decides: the sign-in page, where a signed-in person goes,
  * and the page of a second step. Each field is bound to its member of
  * `data` (`data.name`, `data.email`, `data.password`), and the form sends
- * those three.
+ * those three with `data.setup`, which no field shows.
  *
  * An email that already has an account gets a message under the email field
  * with a link to the sign-in page, the same link as the one under the form.
@@ -55,7 +55,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
 
     <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
 
-    <form e:if={data.open} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signUpWithPassword({ email: data.email, name: data.name, password: data.password }), links))}>
+    <form e:if={data.open} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signUpWithPassword({ email: data.email, name: data.name, password: data.password, setup: data.setup }), links))}>
       <FormSection>
         <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
           <Input name="name"

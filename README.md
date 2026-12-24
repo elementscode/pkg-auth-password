@@ -17,19 +17,36 @@ The command also installs `@elements/auth`, a peer dependency.
 
 ### Config Keys
 
-No key must be set. Every key has a default, listed under Configuration.
+```jsoc config.jsoc
+authPassword: {
+  ownerSetupSecret: env!("OWNER_SETUP_SECRET"),
+},
+```
+
+```text config/env/development.env
+OWNER_SETUP_SECRET=development-only-owner-setup-secret
+```
+
+`ownerSetupSecret` is the secret that makes one sign-up the owner account.
+A deploy must set `OWNER_SETUP_SECRET`, to a long random value, or the build
+fails. Every other key has a default: see Configuration.
 
 ### Setup
 
 ```ts setup/packages.ts
+import config from "#config";
 import * as authPassword from "@elements/auth-password";
+import type { AuthPasswordOptions } from "@elements/auth-password";
 
-authPassword.configure();
+authPassword.configure(config.authPassword as AuthPasswordOptions);
 ```
 
-The package's pages are public. With the
-default `signUp: "closed"` the sign-up page takes the first account and then
-says that sign-up is closed.
+The cast is there because a value read from `config.jsoc` is typed `string`.
+The package's pages are public. The owner opens the app's sign-up page once
+with the setup secret, as `?setup=` and the value of `OWNER_SETUP_SECRET`
+after the page's address, and the account created on that page gets
+`firstUserRoles`. With the default `signUp: "closed"` the sign-up page takes
+that one account and says that sign-up is closed on every other visit.
 
 ### Routes
 
@@ -207,12 +224,14 @@ data, as `$.data.email = "ada@example.test"`, and clicking the submit button.
 | Data type | Fields | Other members `load` sets |
 |---|---|---|
 | `SignInData` | `email`, `password` | `signedIn`, which the app's route may redirect on, and `query`. |
-| `SignUpData` | `name`, `email`, `password` | `signedIn`, `query`, and `open`, false when sign-up is closed and a user exists. |
+| `SignUpData` | `name`, `email`, `password` | `signedIn`, `query`, `open`, true when the form takes an account, and `setup`, the setup secret the form sends when the address carried it and the app has no owner account. |
 | `ForgotData` | `email` | None. |
 | `ResetData` | `password` | `valid`, whether the token in `req.params.token` can still be used. |
 
 `query` is the query string of the page's address. An app that carries a
 value such as `?plan=team` ends its `signUp` and `signIn` links with it.
+The sign-up page's `query` leaves the `setup` value out, and the page
+answers an address with a `setup` value with `Referrer-Policy: no-referrer`.
 
 Every member of a links type (`SignInLinks`, `SignUpLinks`, `ForgotLinks`,
 `ResetLinks`) is required.
@@ -242,21 +261,11 @@ server answers is sent once.
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. |
+| `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: the sign-up page takes the owner account and no other. |
+| `ownerSetupSecret` | `string` | `""` | The sign-up that sends it creates the owner account, while no user holds one of `firstUserRoles`. With no `firstUserRoles`, while no user exists. |
 | `signUpName` | `boolean` | `true` | `false`: the form has no name field, and a new user's name is `""`. |
-| `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
+| `firstUserRoles` | `string[]` | `[]` | The roles of the owner account. Every other sign-up creates a user with no role. |
 | `resetExpiresMinutes` | `number` | `60` | How long a reset link works. |
-
-An app that sets `signUp` in an `authPassword` section of `config.jsoc` casts
-the section, because a value read from `config.jsoc` is typed `string`:
-
-```ts setup/packages.ts
-import config from "#config";
-import * as authPassword from "@elements/auth-password";
-import type { AuthPasswordOptions } from "@elements/auth-password";
-
-authPassword.configure(config.authPassword as AuthPasswordOptions);
-```
 
 ## Emails
 
@@ -280,17 +289,17 @@ Each function has the `@server` build tag and is imported from
 | `sample({ users, password? }): { passwords: number }` | Sets `password`, or `SAMPLE_PASSWORD` (`"demo-password"`), for each user id of `users` that has no password, and returns how many it set. A user who has a password keeps it, so a second call sets none. Throws `ForbiddenError` on a deploy machine. |
 | `verifyPassword(email, password): User \| undefined` | The user, when the password is theirs. Undefined for a wrong email or password, a disabled user, or a locked email. Counts a wrong password. Signs nobody in. Call it outside a `db.tx()` that is rolled back for a wrong password, because the rollback would undo the count. |
 | `isLocked(email): boolean` | True while the email is locked. |
-| `signUp({ email, name, password }): User` | Creates a user with a password. Throws `ForbiddenError` when sign-up is closed and a user exists, and `ValidationError` with `EMAIL_TAKEN` for an email that is already a user. Signs nobody in. |
-| `canSignUp(): boolean` | True when `signUp` takes a new account. |
+| `signUp({ email, name, password, setup? }): User` | Creates a user with a password. With the app's `ownerSetupSecret` as `setup` it creates the owner account. Throws `ForbiddenError` for any other sign-up when sign-up is closed, and `ValidationError` with `EMAIL_TAKEN` for an email that is already a user. Signs nobody in. |
+| `canSignUp(setup?): boolean` | True when `signUp` takes a new account that sends this `setup` value. |
 | `requestReset(email): void` | Schedules a `SendResetJob` for the address. With no `onResetRequested` hook no job is scheduled. |
 | `resetEmailData(userId): ResetEmailData` | Makes a reset token for a user and returns the data of its email, for a reset email no person asked for. Sends nothing and calls no hook. Throws `NotFoundError` for an unknown id. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
 | `resetPassword(token, password): User` | Sets the new password. The user's other unused links stop working. Clears the lock and ends every session of the user. Signs nobody in. |
-| `submitSignIn({ email, password })`, `submitSignUp({ email, name, password })`, `submitForgot({ email })` | What each form does. The first two return a `PasswordResult`, `{ signedIn: boolean, challenge: string }`. |
+| `submitSignIn({ email, password })`, `submitSignUp({ email, name, password, setup? })`, `submitForgot({ email })` | What each form does. The first two return a `PasswordResult`, `{ signedIn: boolean, challenge: string }`. |
 
 The `@rpc` functions the four forms call are exported, so an app's own page
 can call them: `signInWithPassword({ email, password })`,
-`signUpWithPassword({ email, name, password })`, `sendReset({ email })` and
+`signUpWithPassword({ email, name, password, setup? })`, `sendReset({ email })` and
 `chooseNewPassword({ token, password })`. Each but `sendReset` returns a
 `PasswordResult`.
 

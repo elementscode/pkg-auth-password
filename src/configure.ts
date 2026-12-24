@@ -6,12 +6,22 @@ import type { ResetEmailData } from "./models";
  */
 export interface AuthPasswordOptions {
   /**
-   * "open": anyone can create an account. "closed": sign-up works only while
-   * no user exists, so the first person creates the owner account. The type
-   * is string because a value read from config.jsoc is a string. Any other
-   * value is refused by configure.
+   * "open": anyone can create an account. "closed": the sign-up page takes
+   * one account, the owner account, from the person who opens it with the
+   * `ownerSetupSecret`. The type is string because a value read from
+   * config.jsoc is a string. Any other value is refused by configure.
    */
   signUp?: "open" | "closed";
+
+  /**
+   * The secret of the deploy that makes a sign-up the owner account. The
+   * owner opens the app's sign-up page once with `?setup=` and this value,
+   * and that account gets `firstUserRoles`. It works while no user holds
+   * one of those roles. An app reads it from an environment variable with
+   * `env!()` in config.jsoc. Without a value, or with one that is only
+   * spaces, no sign-up gets a role.
+   */
+  ownerSetupSecret?: string;
 
   /**
    * True: the sign-up form asks for a name, and signUp refuses a blank one.
@@ -20,7 +30,11 @@ export interface AuthPasswordOptions {
    */
   signUpName?: boolean;
 
-  /** The roles given to the first user who signs up. */
+  /**
+   * The roles of the owner account: the account of the sign-up that
+   * presents the `ownerSetupSecret` while no user holds one of these roles.
+   * No other sign-up gets a role.
+   */
   firstUserRoles?: string[];
 
   /** How long the link in a reset email works. */
@@ -63,6 +77,7 @@ export interface AuthPasswordHooks {
 
 const DEFAULTS: Required<AuthPasswordOptions> = {
   signUp: "closed",
+  ownerSetupSecret: "",
   signUpName: true,
   firstUserRoles: [],
   resetExpiresMinutes: 60,
@@ -83,6 +98,11 @@ export function configure(opts?: AuthPasswordOptions, fns?: AuthPasswordHooks): 
 
   if (next.signUp !== "open" && next.signUp !== "closed") {
     throw new Error(`@elements/auth-password: the signUp option is "open" or "closed", not "${next.signUp}".`);
+  }
+
+  // A value that is not text, such as a key config.jsoc leaves out, is no secret.
+  if (typeof next.ownerSetupSecret !== "string") {
+    next.ownerSetupSecret = "";
   }
 
   options = next;
