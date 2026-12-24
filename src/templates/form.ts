@@ -1,10 +1,14 @@
 import { FieldErrors, ValidationError, redirect } from "@elements/app";
 import { AfterPasswordLinks, PasswordResult } from "../models";
 
-/** What a form of this package keeps while it is on screen. */
+/**
+ * What a form of this package keeps while it is on screen, with T the
+ * values the form sends. The values of the fields are not here: each field
+ * is bound to a member of the page's `data`, such as `data.email`, so a
+ * test or a script fills the form by assigning to the page's data, as
+ * `$.data.email = "ada@example.test"`, and the form sends what `data` holds.
+ */
 export interface FormState<T> {
-  form: T;
-
   /** The messages under each field. */
   errors: FieldErrors<T>;
 
@@ -18,8 +22,8 @@ export interface FormState<T> {
   done: boolean;
 }
 
-export function newFormState<T>(form: T): FormState<T> {
-  return { form, errors: {}, message: "", busy: false, done: false };
+export function newFormState<T>(): FormState<T> {
+  return { errors: {}, message: "", busy: false, done: false };
 }
 
 /**

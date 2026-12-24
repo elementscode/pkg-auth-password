@@ -16,26 +16,26 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
  * page's `load` returns. `links` is every address the page leads to, which
  * the app's page decides: the forgot and sign-up pages, where a signed-in
  * person goes, and the page of a second step. A link the app passes as
- * `null` is not drawn. `data.email` and
- * `data.password` fill the form when the page opens. `load` returns them
- * empty, and an app that wants a development sign in ready to submit sets
- * them before it renders. The email field has focus when the page opens.
- * The `note` slot is drawn under the submit button.
+ * `null` is not drawn. The email field is bound to `data.email` and the
+ * password field to `data.password`, and the form sends those two. `load`
+ * returns them empty, and an app that wants a development sign in ready to
+ * submit sets them before it renders. The email field has focus when the
+ * page opens. The `note` slot is drawn under the submit button.
  */
 <SignIn (
   data: SignInData,
   links: SignInLinks,
-  private state: FormState<SignInForm> = newFormState({ email: data.email, password: data.password }),
+  private state: FormState<SignInForm> = newFormState(),
 )>
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <form class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signInWithPassword(state.form), links))}>
+    <form class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signInWithPassword({ email: data.email, password: data.password }), links))}>
       <FormSection>
         <Field label="Email" errors={state.errors.email ?? []} required>
           <Input type="email"
                  name="email"
-                 value={state.form.email}
+                 value={data.email}
                  inputmode="email"
                  autocomplete="username"
                  autocapitalize="none"
@@ -45,7 +45,7 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
 
         <Field label="Password" errors={state.errors.password ?? []} required>
           <PasswordInput name="password"
-                         value={state.form.password}
+                         value={data.password}
                          autocomplete="current-password" />
         </Field>
       </FormSection>

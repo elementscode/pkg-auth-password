@@ -13,11 +13,18 @@ export interface ForgotLinks {
 export interface ForgotData {
   /** The page's title, for the app's <title>. */
   title: string;
+
+  /**
+   * The value of the email field. `load` returns "", the field is bound to
+   * it, and the form sends it.
+   */
+  email: string;
 }
 
 /** Loads the forgot-password page. The page is public, so it calls no `authorize`. */
 export default function load(req: Request, res: Response): ForgotData {
   return {
     title: "Reset Your Password",
+    email: "",
   };
 }

@@ -35,6 +35,14 @@ export interface SignUpData {
   askName: boolean;
 
   /**
+   * The values of the name, email and password fields. `load` returns each
+   * as "", each field is bound to its member, and the form sends them.
+   */
+  name: string;
+  email: string;
+  password: string;
+
+  /**
    * The query string of the page's address, such as "?plan=team", or "".
    * The app's page adds it to the links it passes when the next page needs
    * what the address carries.
@@ -53,6 +61,9 @@ export default function load(req: Request, res: Response): SignUpData {
     signedIn: currentUser() !== undefined,
     open: canSignUp(),
     askName: authPasswordOptions().signUpName,
+    name: "",
+    email: "",
+    password: "",
     query: pageQuery(req),
   };
 }

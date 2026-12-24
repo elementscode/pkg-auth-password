@@ -16,7 +16,7 @@ import { AuthPasswordOptions, NO_RESET_HOOK, configure } from "./configure";
 import { ResetBody } from "./emails/reset/template";
 import { hashPassword, verifyHash } from "./hash";
 import { SendResetJob } from "./jobs/send-reset";
-import { EMAIL_TAKEN, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, ResetEmailData } from "./models";
+import { EMAIL_TAKEN, ForgotForm, LOCK_MINUTES, MAX_FAILED_ATTEMPTS, ResetEmailData } from "./models";
 import loadForgot from "./pages/forgot";
 import { Forgot } from "./pages/forgot/template";
 import loadReset from "./pages/reset";
@@ -50,8 +50,9 @@ const AFTER = { afterSignIn: "/x/home", nextStep: (challenge: string) => `/x/cod
 const SIGN_IN_LINKS = { ...AFTER, forgot: "/x/forgot-it", signUp: "/x/join?plan=team" };
 const SIGN_UP_LINKS = { ...AFTER, signIn: "/x/enter" };
 const RESET_LINKS = { ...AFTER, signIn: "/x/enter", forgot: "/x/forgot-it" };
-const SIGN_UP_DATA = { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" };
-const RESET_DATA = { title: "Choose a New Password", token: "x", valid: true };
+const EMPTY = { name: "", email: "", password: "" };
+const SIGN_UP_DATA = { title: "Create an Account", signedIn: false, open: true, askName: true, ...EMPTY, query: "" };
+const RESET_DATA = { title: "Choose a New Password", token: "x", valid: true, password: "" };
 
 /* Every address a page links to, in the order of the page. */
 function hrefs(page: string): string[] {
@@ -770,11 +771,11 @@ test("password", () => {
     configure();
 
     equal(signInData, { title: "Sign In", signedIn: false, canSignUp: true, email: "", password: "", query: "" });
-    equal(signUpData, { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" });
+    equal(signUpData, SIGN_UP_DATA);
     equal(withQuery.query, "?plan=team");
-    equal(valid, { title: "Choose a New Password", token, valid: true });
+    equal(valid, { title: "Choose a New Password", token, valid: true, password: "" });
     equal(invalid.valid, false);
-    equal(loadForgot({} as Request, res), { title: "Reset Your Password" });
+    equal(loadForgot({} as Request, res), { title: "Reset Your Password", email: "" });
   });
 
   test("the sign-in and sign-up loads say a person is already signed in, and redirect nowhere", () => {
@@ -830,7 +831,7 @@ test("password", () => {
   });
 
   test("every link of the sign-up page is one the app passed in links", () => {
-    const data = { title: "Create an Account", signedIn: false, open: true, askName: true, query: "" };
+    const data = SIGN_UP_DATA;
     const html = new SignUp({ data, links: SIGN_UP_LINKS }).toHtml();
     const closed = new SignUp({ data: { ...data, open: false }, links: SIGN_UP_LINKS }).toHtml();
 
@@ -841,7 +842,7 @@ test("password", () => {
   });
 
   test("every link of the reset page is one the app passed in links", () => {
-    const data = { title: "Choose a New Password", token: "x", valid: true };
+    const data = RESET_DATA;
     const html = new Reset({ data, links: RESET_LINKS }).toHtml();
     const expired = new Reset({ data: { ...data, valid: false }, links: RESET_LINKS }).toHtml();
 
@@ -852,7 +853,7 @@ test("password", () => {
   });
 
   test("every link of the forgot page is one the app passed in links", () => {
-    const html = new Forgot({ data: { title: "Reset Your Password" }, links: { signIn: "/x/enter" } }).toHtml();
+    const html = new Forgot({ data: { title: "Reset Your Password", email: "" }, links: { signIn: "/x/enter" } }).toHtml();
 
     equal(hrefs(html), ["/x/enter"]);
   });
@@ -865,9 +866,9 @@ test("password", () => {
   });
 
   test("submitForm leaves a form that redirects no longer busy, marks a form that stays done, and shows a thrown error", async () => {
-    const redirects = newFormState({ email: "" });
-    const stays = newFormState({ email: "" });
-    const refused = newFormState({ email: "" });
+    const redirects = newFormState<ForgotForm>();
+    const stays = newFormState<ForgotForm>();
+    const refused = newFormState<ForgotForm>();
 
     await submitForm(redirects, async () => {});
     await submitForm(stays, async () => {}, true);
@@ -885,7 +886,7 @@ test("password", () => {
   });
 
   test("submitForm sends a form once when it is submitted twice before the answer", async () => {
-    const state = newFormState({ email: "" });
+    const state = newFormState<ForgotForm>();
     let sent = 0;
 
     const send = async () => {

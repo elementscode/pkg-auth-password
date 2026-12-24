@@ -15,12 +15,14 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
  * new password. With `data.valid` false it says the link no longer works.
  * `data` is what the page's `load` returns. `links` is every address the
  * page leads to, which the app's page decides: the sign-in and forgot
- * pages, where a signed-in person goes, and the page of a second step.
+ * pages, where a signed-in person goes, and the page of a second step. The
+ * password field is bound to `data.password`, and the form sends it with
+ * `data.token`.
  */
 <Reset (
   data: ResetData,
   links: ResetLinks,
-  private state: FormState<ResetForm> = newFormState({ token: data.token, password: "" }),
+  private state: FormState<ResetForm> = newFormState(),
 )>
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
@@ -34,14 +36,14 @@ import { FormState, continueTo, newFormState, submitForm } from "../../templates
            role="status"
            description="Your password was changed. Sign in with the new one." />
 
-    <form e:if={data.valid && !state.done} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(chooseNewPassword(state.form), links), true)}>
+    <form e:if={data.valid && !state.done} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(chooseNewPassword({ token: data.token, password: data.password }), links), true)}>
       <FormSection>
         <Field label="New password"
                description={`At least ${MIN_PASSWORD_LENGTH} characters.`}
                errors={state.errors.password ?? []}
                required>
           <PasswordInput name="password"
-                         value={state.form.password}
+                         value={data.password}
                          autocomplete="new-password"
                          minlength={MIN_PASSWORD_LENGTH} />
         </Field>

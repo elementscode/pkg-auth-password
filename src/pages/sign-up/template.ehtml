@@ -35,7 +35,9 @@ function onEmailInput(state: FormState<SignUpForm>): void {
  * `data.open` false the page says sign-up is closed. `data` is what the
  * page's `load` returns. `links` is every address the page leads to, which
  * the app's page decides: the sign-in page, where a signed-in person goes,
- * and the page of a second step.
+ * and the page of a second step. Each field is bound to its member of
+ * `data` (`data.name`, `data.email`, `data.password`), and the form sends
+ * those three.
  *
  * An email that already has an account gets a message under the email field
  * with a link to the sign-in page, the same link as the one under the form.
@@ -46,18 +48,18 @@ function onEmailInput(state: FormState<SignUpForm>): void {
 <SignUp (
   data: SignUpData,
   links: SignUpLinks,
-  private state: FormState<SignUpForm> = newFormState({ email: "", name: "", password: "" }),
+  private state: FormState<SignUpForm> = newFormState(),
 )>
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
     <Alert e:if={!data.open} variant="neutral" role="status" description="Sign-up is closed. Ask the owner of this app for an account." />
 
-    <form e:if={data.open} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signUpWithPassword(state.form), links))}>
+    <form e:if={data.open} class="auth-password-view-form" onsubmit={() => submitForm(state, () => continueTo(signUpWithPassword({ email: data.email, name: data.name, password: data.password }), links))}>
       <FormSection>
         <Field e:if={data.askName} label="Name" errors={state.errors.name ?? []} required>
           <Input name="name"
-                 value={state.form.name}
+                 value={data.name}
                  autocomplete="name"
                  autofocus />
         </Field>
@@ -65,7 +67,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
         <Field label="Email" errors={emailErrors(state)} invalid={emailTaken(state)} required>
           <Input type="email"
                  name="email"
-                 value={state.form.email}
+                 value={data.email}
                  inputmode="email"
                  autocomplete="email"
                  autocapitalize="none"
@@ -84,7 +86,7 @@ function onEmailInput(state: FormState<SignUpForm>): void {
                errors={state.errors.password ?? []}
                required>
           <PasswordInput name="password"
-                         value={state.form.password}
+                         value={data.password}
                          autocomplete="new-password"
                          minlength={MIN_PASSWORD_LENGTH} />
         </Field>

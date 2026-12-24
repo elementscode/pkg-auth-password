@@ -24,6 +24,12 @@ export interface ResetData {
 
   /** False when the link was used, has expired, or was never sent. */
   valid: boolean;
+
+  /**
+   * The value of the new password field. `load` returns "", the field is
+   * bound to it, and the form sends it with the token.
+   */
+  password: string;
 }
 
 /**
@@ -37,5 +43,6 @@ export default function load(req: Request, res: Response): ResetData {
     title: "Choose a New Password",
     token,
     valid: resetIsValid(token),
+    password: "",
   };
 }

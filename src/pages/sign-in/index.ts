@@ -37,10 +37,13 @@ export interface SignInData {
   /** True when the sign-up page takes a new account. */
   canSignUp: boolean;
 
-  /** The email the form starts with. `load` returns "". */
+  /**
+   * The value of the email field. `load` returns "", the field is bound to
+   * it, and the form sends it.
+   */
   email: string;
 
-  /** The password the form starts with. `load` returns "". */
+  /** The value of the password field, held the same way. `load` returns "". */
   password: string;
 
   /**

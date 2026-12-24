@@ -24,21 +24,22 @@ function sentText(state: FormState<ForgotForm>): string {
  * and sends the reset link. The message after it is the same whether or not
  * the email is a user. `data` is what the page's `load` returns. `links`
  * is the address of the app's sign-in page, which the app's page decides.
+ * The email field is bound to `data.email`, and the form sends it.
  */
 <Forgot (
   data: ForgotData,
   links: ForgotLinks,
-  private state: FormState<ForgotForm> = newFormState({ email: "" }),
+  private state: FormState<ForgotForm> = newFormState(),
 )>
   <section class="auth-password-view stack is-lg">
     <PageHeader title={data.title} />
 
-    <form class="auth-password-view-form" onsubmit={() => submitForm(state, () => sendReset(state.form), true)}>
+    <form class="auth-password-view-form" onsubmit={() => submitForm(state, () => sendReset({ email: data.email }), true)}>
       <FormSection>
         <Field label="Email" errors={state.errors.email ?? []} required>
           <Input type="email"
                  name="email"
-                 value={state.form.email}
+                 value={data.email}
                  autocomplete="email"
                  autocapitalize="none"
                  spellcheck="false" />
