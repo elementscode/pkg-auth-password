@@ -243,9 +243,10 @@ of the job worker. `elements logs -service job` prints that log. With no
 `onResetRequested` hook the forgot page shows the same message, the package
 makes no link, and one line in the app's log says that no hook is configured.
 
-`@elements/email` adds a layout, a record of each message and a suppression
-list. With that package installed, the `onResetRequested` function calls its
-`send` in place of `email()`, as the Hooks section of its README says.
+A real app sends it with `@elements/email`, which adds a layout, a record of
+each message and a suppression list. The `onResetRequested` function then
+calls that package's `send` in place of `email()`, as the Hooks section of
+its README says.
 
 `afterPassword` connects the package to `@elements/auth-two-factor`. The
 README of that package has the hook and the `nextStep` link.
@@ -253,54 +254,6 @@ README of that package has the hook and the `nextStep` link.
 The services scaffold shows this package in a full app:
 `apps/services/setup/packages.ts` and
 `apps/services/app/pages/account/sign-in/template.ehtml`.
-
-## Tables
-
-Schema `authPassword`.
-
-| Table | Columns | Keys and references |
-|---|---|---|
-| `authPassword.passwords` | `userId`, `createdAt`, `updatedAt`, `hash` | Primary key `userId`, which references `auth.users` with `on delete cascade`. A check refuses an empty `hash`. |
-| `authPassword.resets` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `auth.users` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`, and a `usedAt` before `createdAt`. `usedAt` is null while the link can still be used. |
-| `authPassword.attempts` | `email`, `createdAt`, `updatedAt`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `email`, checked trimmed and lowercased. It is not a foreign key, because the email need not be a user. `failedCount` is checked zero or more. `lockedUntil` is null when the email is not locked. |
-
-The package has no enum type.
-
-| Rule | Value |
-|---|---|
-| Password hash | Node's `crypto.scrypt` (N 32768, r 8, p 1) with a random 16 byte salt, compared in constant time. |
-| Minimum password length | 10 (`MIN_PASSWORD_LENGTH`) |
-| Reset token | 32 random bytes from auth's `newToken`. The table keeps its SHA-256. |
-| Lock | 5 wrong passwords in a row (`MAX_FAILED_ATTEMPTS`) lock the email for 15 minutes (`LOCK_MINUTES`), whether or not the email is a user. While it is locked every password is refused. The Postgres function `auth.countFailure` counts. |
-
-`verifyPassword` checks the lock, checks the password and counts a wrong one
-in one transaction that holds a Postgres advisory lock on the email. Call it
-outside a `db.tx()` that is rolled back for a wrong password, because the
-rollback would undo the count.
-
-## Configuration
-
-`configure(opts?: AuthPasswordOptions, hooks?: AuthPasswordHooks): void`
-
-| Option | Type | Default | Meaning |
-|---|---|---|---|
-| `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
-| `signUpName` | `boolean` | `true` | `true`: the sign-up form asks for a name, and `signUp` refuses a blank one. `false`: the form has no name field, and a new user's name is `""`. |
-| `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
-| `resetExpiresMinutes` | `number` | `60` | How long a reset link works. |
-
-A value read from `config.jsoc` is typed `string` and `signUp` is typed
-`"open" | "closed"`, so an app that sets `signUp` in an `authPassword`
-section of `config.jsoc` casts the section. An app that sets only the other
-keys needs no cast.
-
-```ts setup/packages.ts
-import config from "#config";
-import * as authPassword from "@elements/auth-password";
-import type { AuthPasswordOptions } from "@elements/auth-password";
-
-authPassword.configure(config.authPassword as AuthPasswordOptions);
-```
 
 ## Hooks
 
@@ -311,6 +264,23 @@ The package awaits each hook, so a hook may query the database.
 | `afterPassword` | `(user: User) => string \| undefined \| Promise<string \| undefined>` | Called after a correct password, before anyone is signed in. When it returns a challenge, such as the token of a two-factor challenge, the package does not sign the user in, and the form's answer is `{ signedIn: false, challenge }`. When it returns nothing, the package calls `auth.signIn(user.id)` and the answer is `{ signedIn: true, challenge: "" }`. |
 | `onSignUp` | `(user: User) => unknown` | Called after an account is created, in the same `db.tx()`. A throw removes the account. |
 | `onResetRequested` | `(data: ResetEmailData) => unknown` | Called in the job worker, in the `db.tx()` that made the reset token. A throw removes the token and fails the job, and the job runs again and makes a new token. Without the hook `requestReset` makes no token and writes one line to the app's log, and the forgot page shows the same message as with the hook. |
+
+`User` is the user of `@elements/auth`: `id`, `email`, `name`, `roles`,
+`disabledAt`, `createdAt` and `updatedAt`. `onResetRequested` is given:
+
+```ts
+interface ResetEmailData {
+  to: string;       // the user's email address
+  name: string;     // the user's name
+  subject: string;  // "Reset your password"
+  token: string;    // the reset page's load reads it from req.params.token
+  minutes: number;  // the resetExpiresMinutes option
+  userId: string;   // the id of the user in auth.users, a UUID
+  resetId: string;  // the id of the row in authPassword.resets, a UUID
+}
+```
+
+An app that must send an email once keys the send on `resetId`.
 
 ## Pages
 
@@ -355,6 +325,30 @@ written `null` by an app that has no such page.
 </SignUp>
 ```
 
+## Configuration
+
+`configure(opts?: AuthPasswordOptions, hooks?: AuthPasswordHooks): void`
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `signUp` | `"open" \| "closed"` | `"closed"` | `"open"`: anyone can create an account. `"closed"`: sign-up works only while no user exists, so the first person creates the owner account. Another value throws. |
+| `signUpName` | `boolean` | `true` | `true`: the sign-up form asks for a name, and `signUp` refuses a blank one. `false`: the form has no name field, and a new user's name is `""`. |
+| `firstUserRoles` | `string[]` | `[]` | The roles of the first user who signs up. |
+| `resetExpiresMinutes` | `number` | `60` | How long a reset link works. |
+
+A value read from `config.jsoc` is typed `string` and `signUp` is typed
+`"open" | "closed"`, so an app that sets `signUp` in an `authPassword`
+section of `config.jsoc` casts the section. An app that sets only the other
+keys needs no cast.
+
+```ts setup/packages.ts
+import config from "#config";
+import * as authPassword from "@elements/auth-password";
+import type { AuthPasswordOptions } from "@elements/auth-password";
+
+authPassword.configure(config.authPassword as AuthPasswordOptions);
+```
+
 ## Emails
 
 `requestReset` schedules `SendResetJob` with the address, and the job worker
@@ -364,17 +358,7 @@ does nothing, so neither the answer of the forgot form nor its timing says
 whether an address is a user. A link works once, for `resetExpiresMinutes`.
 A second request makes a second link, and both work until one is used.
 
-| `ResetEmailData` field | Value |
-|---|---|
-| `to` | The user's email address. |
-| `name` | The user's name. |
-| `subject` | `Reset your password` |
-| `token` | The token of the reset. The reset page's `load` reads it from `req.params.token`. |
-| `minutes` | The `resetExpiresMinutes` option. |
-| `userId` | The id of the user in `auth.users`, a UUID. |
-| `resetId` | The id of the row in `authPassword.resets`, a UUID. An app that must send an email once keys the send on it. |
-
-`<ResetBody>` takes `data`, a `ResetEmailData`, and `url`, the absolute link
+`<ResetBody>` takes `data`, the `ResetEmailData` under Hooks, and `url`, the absolute link
 the app made. It has no `<html>`. Its link has the class
 `auth-password-reset-button`.
 
@@ -385,21 +369,46 @@ Each function has the `@server` build tag and is imported from
 
 | Function | Result |
 |---|---|
-| `setPassword(userId, password): void` | Sets or replaces a user's password. Throws `ValidationError` under 10 characters. |
+| `setPassword(userId, password): void` | Sets or replaces a user's password. Throws `ValidationError` under 10 characters. Ends no session and clears no lock: `resetPassword` does both. |
 | `verifyPassword(email, password): User \| undefined` | The user, when the password is theirs. Undefined for a wrong email or password, a disabled user, or a locked email. Counts a wrong password. Signs nobody in. |
 | `isLocked(email): boolean` | True while the email is locked. |
 | `signUp({ email, name, password }): User` | Creates a user with a password. Throws `ForbiddenError` when sign-up is closed and a user exists, and `ValidationError` with `EMAIL_TAKEN` for an email that is already a user. Signs nobody in. |
 | `canSignUp(): boolean` | True when `signUp` takes a new account. |
-| `requestReset(email): void` | Schedules a `SendResetJob` for the address. |
-| `resetEmailData(userId): ResetEmailData` | Makes a reset token for a user and returns the data of its email, for a reset email no person asked for. Throws `NotFoundError` for an id that is not a user. |
+| `requestReset(email): void` | Schedules a `SendResetJob` for the address. Sends no email: the app's `onResetRequested` hook sends it, and with no hook no job is scheduled. |
+| `resetEmailData(userId): ResetEmailData` | Makes a reset token for a user and returns the data of its email, for a reset email no person asked for. Sends nothing and calls no hook: the caller sends the email. Throws `NotFoundError` for an id that is not a user. |
 | `resetIsValid(token): boolean` | True while a reset token can be used. |
 | `resetPassword(token, password): User` | Sets the new password. A token works once. The user's other unused links stop working. Clears the lock and ends every session of the user. Signs nobody in. |
-| `submitSignIn(form): PasswordResult` | What the sign-in form does. Returns `{ signedIn, challenge }`. |
-| `submitSignUp(form): PasswordResult` | What the sign-up form does. |
-| `submitForgot(form): void` | What the forgot form does. |
+| `submitSignIn({ email, password }): PasswordResult` | What the sign-in form does. Returns `{ signedIn: boolean, challenge: string }`. |
+| `submitSignUp({ email, name, password }): PasswordResult` | What the sign-up form does. |
+| `submitForgot({ email }): void` | What the forgot form does. |
 
-`signInWithPassword(form)`, `signUpWithPassword(form)`, `sendReset(form)` and
-`chooseNewPassword(form)` are the `@rpc` functions the four forms call. They
+`signInWithPassword({ email, password })`,
+`signUpWithPassword({ email, name, password })`, `sendReset({ email })` and
+`chooseNewPassword({ token, password })` are the `@rpc` functions the four forms call. They
 are exported, so an app's own page can call them. The first, second and
 fourth return a `PasswordResult`, and the page that called opens its own
 address for `signedIn` or for `challenge`.
+
+## Tables
+
+Schema `authPassword`.
+
+| Table | Columns | Keys and references |
+|---|---|---|
+| `authPassword.passwords` | `userId`, `createdAt`, `updatedAt`, `hash` | Primary key `userId`, which references `auth.users` with `on delete cascade`. A check refuses an empty `hash`. |
+| `authPassword.resets` | `id`, `createdAt`, `updatedAt`, `userId`, `tokenHash`, `expiresAt`, `usedAt` | Primary key `id`. `userId` references `auth.users` with `on delete cascade` and has an index. `tokenHash` is unique and not empty. A check refuses an `expiresAt` that is not after `createdAt`, and a `usedAt` before `createdAt`. `usedAt` is null while the link can still be used. |
+| `authPassword.attempts` | `email`, `createdAt`, `updatedAt`, `failedCount`, `lastFailedAt`, `lockedUntil` | Primary key `email`, checked trimmed and lowercased. It is not a foreign key, because the email need not be a user. `failedCount` is checked zero or more. `lockedUntil` is null when the email is not locked. |
+
+The package has no enum type.
+
+| Rule | Value |
+|---|---|
+| Password hash | Node's `crypto.scrypt` (N 32768, r 8, p 1) with a random 16 byte salt, compared in constant time. |
+| Minimum password length | 10 (`MIN_PASSWORD_LENGTH`) |
+| Reset token | 32 random bytes from auth's `newToken`. The table keeps its SHA-256. |
+| Lock | 5 wrong passwords in a row (`MAX_FAILED_ATTEMPTS`) lock the email for 15 minutes (`LOCK_MINUTES`), whether or not the email is a user. While it is locked every password is refused. The Postgres function `auth.countFailure` counts. |
+
+`verifyPassword` checks the lock, checks the password and counts a wrong one
+in one transaction that holds a Postgres advisory lock on the email. Call it
+outside a `db.tx()` that is rolled back for a wrong password, because the
+rollback would undo the count.
