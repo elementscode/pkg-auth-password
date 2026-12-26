@@ -1,9 +1,17 @@
+![The sign-in page: an email and password form with a link to reset a forgotten password.](.github/auth-password.png)
+
 # @elements/auth-password
 
 Log in, also called sign in, with an email and a password, sign up, and a
 reset link by email, for the users of `@elements/auth`.
 
-Its page: https://elements.dev/packages/@elements/auth-password
+Install [Elements](https://elements.dev), then add this package to your app:
+
+```bash Terminal
+elements install @elements/auth-password
+```
+
+Or tell your agent to add `@elements/auth-password` to your app.
 
 ## Integration
 
